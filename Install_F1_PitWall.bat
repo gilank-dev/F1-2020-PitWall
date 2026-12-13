@@ -38,6 +38,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  $lnk = $sh.CreateShortcut((Join-Path $base 'F1 2020 Pit-Wall.lnk')); " ^
   "  $lnk.TargetPath = '%EXE_PATH%'; " ^
   "  $lnk.WorkingDirectory = '%TARGET_DIR%'; " ^
+  "  $lnk.IconLocation = '%EXE_PATH%,0'; " ^
   "  $lnk.Description = 'F1 2020 Pit-Wall Telemetry & AI Race Engineer'; " ^
   "  $lnk.Save(); " ^
   "}"

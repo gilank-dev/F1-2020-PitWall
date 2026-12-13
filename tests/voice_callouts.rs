@@ -718,7 +718,10 @@ fn mercedes_style_tyre_swaps_pit_lane_pos_changes_fastest_lap_and_frustration_wo
     // Frustrated driver zero-token Q&A check
     let calm = instant_tactical_answer("parah banget sih sial", &eng.state).unwrap();
     assert!(
-        calm.contains("Copy, understood") || calm.contains("Focus forward") || calm.contains("everything to play for"),
+        calm.contains("stay in the zone")
+            || calm.contains("after the flag")
+            || calm.contains("head cool")
+            || calm.contains("Deep breath"),
         "Unexpected frustration reply: {calm}"
     );
 
@@ -740,4 +743,164 @@ fn mercedes_style_tyre_swaps_pit_lane_pos_changes_fastest_lap_and_frustration_wo
         "Expected sensitive wing_dmg_chip alert on 4% damage: {:?}",
         evs_wing
     );
+}
+
+#[test]
+fn expanded_radio_categories_shuffle_bag_and_priority_tiers() {
+    use f1_2020_pitwall::udp::packets::*;
+    use f1_2020_pitwall::udp::Packet;
+
+    let mut eng = TelemetryEngine::new();
+    let feats = FeatureToggles::default();
+    let mut emitted: HashMap<String, (u8, String)> = HashMap::new();
+    let collect = |map: &mut HashMap<String, (u8, String)>, evs: Vec<RadioEvent>| {
+        for e in evs {
+            map.insert(e.key, (e.priority, e.message));
+        }
+    };
+
+    let mk_hdr = |id: u8, t: f32| PacketHeader {
+        packet_format: 2020,
+        game_major_version: 1,
+        game_minor_version: 18,
+        packet_version: 1,
+        packet_id: id,
+        session_uid: 55443322,
+        session_time: t,
+        frame_identifier: (t * 20.0) as u32,
+        player_car_index: 0,
+        secondary_player_car_index: 255,
+    };
+
+    // Session Race + Light Rain -> Heavy Rain + VSC -> Green
+    let mut sess = PacketSessionData {
+        header: mk_hdr(1, 50.0),
+        weather: 0,
+        track_temperature: 30,
+        air_temperature: 24,
+        total_laps: 25,
+        track_length: 5000,
+        session_type: 10, // Race
+        track_id: 11,
+        formula: 0,
+        session_time_left: 2400,
+        session_duration: 2400,
+        pit_speed_limit: 80,
+        game_paused: 0,
+        is_spectating: 0,
+        spectator_car_index: 0,
+        sli_pro_native_support: 0,
+        num_marshal_zones: 0,
+        marshal_zones: vec![],
+        safety_car_status: 2, // VSC
+        network_game: 0,
+        num_weather_forecast_samples: 0,
+        weather_forecast_samples: vec![],
+    };
+    eng.ingest_packet(Packet::Session(sess.clone()), &feats);
+
+    // Lap 4 on track
+    let mut laps = vec![LapData::default(); 22];
+    laps[0].car_position = 3;
+    laps[0].current_lap_num = 4;
+    laps[0].lap_distance = 1200.0;
+    laps[0].driver_status = 1;
+    laps[0].result_status = 2;
+    laps[1].car_position = 2;
+    laps[1].current_lap_num = 4;
+    laps[1].lap_distance = 1280.0;
+    laps[1].result_status = 2;
+    eng.ingest_packet(Packet::LapData(PacketLapData { header: mk_hdr(2, 50.1), lap_data: laps.clone() }), &feats);
+
+    // Rain starts (Light Rain = 3)
+    sess.weather = 3;
+    sess.safety_car_status = 0; // VSC ending!
+    sess.header = mk_hdr(1, 55.0);
+    let (evs, _) = eng.ingest_packet(Packet::Session(sess.clone()), &feats);
+    collect(&mut emitted, evs);
+
+    // Heavy Rain = 4
+    sess.weather = 4;
+    sess.header = mk_hdr(1, 60.0);
+    let (evs, _) = eng.ingest_packet(Packet::Session(sess), &feats);
+    collect(&mut emitted, evs);
+
+    // High tyre pressure warning + Heavy Impact (Tier 0)
+    let mut ct = vec![CarTelemetryData::default(); 22];
+    ct[0].speed = 260;
+    ct[0].tyres_pressure = [23.0, 23.0, 25.6, 23.2];
+    let (evs, _) = eng.ingest_packet(Packet::CarTelemetry(PacketCarTelemetryData {
+        header: mk_hdr(6, 65.0),
+        car_telemetry_data: ct.clone(),
+        button_status: 0,
+        mfd_panel_index: 0,
+        mfd_panel_index_secondary: 0,
+        suggested_gear: 7,
+    }), &feats);
+    collect(&mut emitted, evs);
+
+    let mut cm = vec![CarMotionData::default(); 22];
+    cm[0].world_forward_dir_z = 32767;
+    cm[0].world_right_dir_x = 32767;
+    eng.ingest_packet(Packet::Motion(PacketMotionData {
+        header: mk_hdr(0, 65.05),
+        car_motion_data: cm.clone(),
+        suspension_position: [0.0; 4],
+        suspension_velocity: [0.0; 4],
+        suspension_acceleration: [0.0; 4],
+        wheel_speed: [70.0; 4],
+        wheel_slip: [0.0; 4],
+        local_velocity: [0.0; 3],
+        angular_velocity: [0.0; 3],
+        angular_acceleration: [0.0; 3],
+        front_wheels_angle: 0.0,
+    }), &feats);
+
+    // Impact: speed drops 260 -> 90 with 5.4G longitudinal
+    ct[0].speed = 90;
+    eng.ingest_packet(Packet::CarTelemetry(PacketCarTelemetryData {
+        header: mk_hdr(6, 65.2),
+        car_telemetry_data: ct,
+        button_status: 0,
+        mfd_panel_index: 0,
+        mfd_panel_index_secondary: 0,
+        suggested_gear: 3,
+    }), &feats);
+    cm[0].g_force_longitudinal = -5.4;
+    let (evs, _) = eng.ingest_packet(Packet::Motion(PacketMotionData {
+        header: mk_hdr(0, 65.25),
+        car_motion_data: cm,
+        suspension_position: [0.0; 4],
+        suspension_velocity: [0.0; 4],
+        suspension_acceleration: [0.0; 4],
+        wheel_speed: [25.0; 4],
+        wheel_slip: [0.0; 4],
+        local_velocity: [0.0; 3],
+        angular_velocity: [0.0; 3],
+        angular_acceleration: [0.0; 3],
+        front_wheels_angle: 0.0,
+    }), &feats);
+    collect(&mut emitted, evs);
+
+    // Black & white flag (2nd track limits warning in Race)
+    laps[0].current_lap_invalid = 1;
+    eng.ingest_packet(Packet::LapData(PacketLapData { header: mk_hdr(2, 70.0), lap_data: laps.clone() }), &feats);
+    laps[0].current_lap_invalid = 0;
+    eng.ingest_packet(Packet::LapData(PacketLapData { header: mk_hdr(2, 71.0), lap_data: laps.clone() }), &feats);
+    laps[0].current_lap_invalid = 1;
+    let (evs, _) = eng.ingest_packet(Packet::LapData(PacketLapData { header: mk_hdr(2, 72.0), lap_data: laps }), &feats);
+    collect(&mut emitted, evs);
+
+    assert_eq!(emitted.get("heavy_impact").map(|x| x.0), Some(0), "heavy_impact must be Tier 0 interrupt");
+    assert_eq!(emitted.get("vsc_ending_alert").map(|x| x.0), Some(1));
+    assert_eq!(emitted.get("rain_intensifying").map(|x| x.0), Some(1));
+    assert_eq!(emitted.get("black_and_white_flag").map(|x| x.0), Some(1));
+    assert!(emitted.contains_key("rain_started_drops"));
+    assert!(emitted.contains_key("tyre_pressure_warning"));
+
+    // Expanded PTT variations (mantap + radio check + confirm)
+    let hype = instant_tactical_answer("mantap", &eng.state).unwrap();
+    assert!(!hype.is_empty());
+    let conf = instant_tactical_answer("siap", &eng.state).unwrap();
+    assert!(!conf.is_empty());
 }

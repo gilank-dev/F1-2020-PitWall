@@ -27,17 +27,29 @@ async fn web_server_serves_hud_keepalive_qr_sse_and_api() {
 
     // 1. HTML, CSS, JS embedded cleanly
     let html = client.get(format!("{base}/")).send().await.unwrap().text().await.unwrap();
+    assert!(html.contains("id=\"home-screen\""));
+    assert!(html.contains("data-layout=\"home\""));
+    assert!(html.contains("id=\"hp-prac-aero\""));
+    assert!(html.contains("id=\"cs-aero-banner\""));
     assert!(html.contains("id=\"rpm-arc\""));
     assert!(html.contains("id=\"f1-car-svg\""));
     assert!(html.contains("id=\"radar\""));
     assert!(html.contains("id=\"tower-body\""));
     assert!(html.contains("id=\"cmd-drawer\""));
-    assert!(!html.contains('\u{2014}'), "Em dash forbidden in UI HTML");
+    assert!(!html.contains('\u{2014}') && !html.contains('\u{2013}'), "Em/En dash forbidden in UI HTML");
 
     let css = client.get(format!("{base}/styles.css")).send().await.unwrap();
     assert_eq!(css.status(), 200);
+    let css_txt = css.text().await.unwrap();
+    assert!(!css_txt.contains('\u{2014}') && !css_txt.contains('\u{2013}'), "Em/En dash forbidden in UI CSS");
     let js = client.get(format!("{base}/app.js")).send().await.unwrap();
     assert_eq!(js.status(), 200);
+    let js_txt = js.text().await.unwrap();
+    assert!(!js_txt.contains('\u{2014}') && !js_txt.contains('\u{2013}'), "Em/En dash forbidden in UI JS");
+
+    let fav = client.get(format!("{base}/favicon.ico")).send().await.unwrap();
+    assert_eq!(fav.status(), 200);
+    assert!(fav.bytes().await.unwrap().len() > 1000);
 
     // 2. Keepalive MP4 200 + 206 Range
     let mp4_full = client.get(format!("{base}/keepalive.mp4")).send().await.unwrap();

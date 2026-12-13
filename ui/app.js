@@ -26,43 +26,83 @@ const fmtSigned = (v, dp = 3) => `${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(dp)
 const escHtml = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /* ---------- layouts ---------- */
-const LAYOUTS = ["cockpit", "race", "timing", "car", "auto"];
+const LAYOUTS = ["home", "cockpit", "race", "timing", "car", "auto"];
+const HUD_TARGETS = ["cockpit", "race", "timing", "car", "auto"];
+let hudTargetPref = (() => {
+  const saved = localStorage.getItem("f1_hud_target");
+  return HUD_TARGETS.includes(saved) ? saved : "auto";
+})();
+let autoEnterHud = localStorage.getItem("f1_auto_enter_hud") !== "0";
+let manualHomeLock = false;
+let wasConnected = false;
+
 let layoutPref = (() => {
   const q = new URLSearchParams(window.location.search);
   const l = q.get("layout") || q.get("mode");
   const legacy = { pcu8d: "cockpit", wheel: "cockpit", portrait: "cockpit", "2x3": "cockpit", wide: "race" };
   const pick = legacy[l] || l;
-  if (LAYOUTS.includes(pick)) return pick;
-  const saved = localStorage.getItem("f1_layout");
-  return LAYOUTS.includes(saved) ? saved : "auto";
+  if (LAYOUTS.includes(pick)) {
+    if (pick !== "home") hudTargetPref = pick;
+    return pick;
+  }
+  return "home";
 })();
 
+function resolvedHudTarget() {
+  if (hudTargetPref !== "auto") return hudTargetPref;
+  return window.innerWidth / Math.max(1, window.innerHeight) < 1.1 ? "cockpit" : "race";
+}
 function effectiveLayout() {
+  if (layoutPref === "home") return "home";
   if (layoutPref !== "auto") return layoutPref;
   return window.innerWidth / Math.max(1, window.innerHeight) < 1.1 ? "cockpit" : "race";
 }
+function selectLayout(next, isManual = true) {
+  if (!LAYOUTS.includes(next)) return;
+  layoutPref = next;
+  if (next === "home") {
+    if (isManual && latestState?.telemetry?.connected) manualHomeLock = true;
+    hydrateHomeStatic();
+  } else {
+    manualHomeLock = false;
+    hudTargetPref = next;
+    localStorage.setItem("f1_hud_target", next);
+  }
+  localStorage.setItem("f1_layout", layoutPref);
+  applyLayout();
+}
 function applyLayout() {
+  const eff = effectiveLayout();
   document.body.dataset.layout = layoutPref;
-  document.body.dataset.eff = effectiveLayout();
+  document.body.dataset.eff = eff;
   document.querySelectorAll(".ls-btn").forEach((b) => b.classList.toggle("active", b.dataset.layout === layoutPref));
+  document.querySelectorAll(".h-qbtn[data-launch]").forEach((b) => b.classList.toggle("active", b.dataset.launch === hudTargetPref));
+  const enterBtn = $("h-enter-hud");
+  if (enterBtn) {
+    const tgt = resolvedHudTarget();
+    const lbl = tgt.charAt(0).toUpperCase() + tgt.slice(1);
+    const live = latestState?.telemetry?.connected;
+    enterBtn.textContent = live ? `Resume ${lbl} HUD` : `Open ${lbl} HUD`;
+  }
   lastTowerKey = "";
   requestAnimationFrame(() => {
     if (latestState) {
-      renderTower(latestState, latestState.telemetry);
-      if (latestState.telemetry) {
-        renderCar(latestState.telemetry);
-        renderCarSpecs(latestState.telemetry);
-        drawTelemetryTrace(latestState.telemetry);
-        drawCircuitMap(latestState.telemetry, latestState.revs);
+      if (eff === "home") {
+        renderHome(latestState, latestState.telemetry);
+      } else {
+        renderTower(latestState, latestState.telemetry);
+        if (latestState.telemetry) {
+          renderCar(latestState.telemetry);
+          renderCarSpecs(latestState.telemetry);
+          drawTelemetryTrace(latestState.telemetry);
+          drawCircuitMap(latestState.telemetry, latestState.revs);
+        }
       }
     }
   });
 }
-document.querySelectorAll(".ls-btn").forEach((b) => b.addEventListener("click", () => {
-  layoutPref = b.dataset.layout;
-  localStorage.setItem("f1_layout", layoutPref);
-  applyLayout();
-}));
+document.querySelectorAll(".ls-btn").forEach((b) => b.addEventListener("click", () => selectLayout(b.dataset.layout, true)));
+$("b-brand-home")?.addEventListener("click", () => selectLayout("home", true));
 let resizeTimer = 0;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applyLayout, 80); });
 applyLayout();
@@ -199,6 +239,13 @@ function renderState(payload) {
   }
 
   const udpPort = payload.config?.udp_port ?? 20777;
+  if (!t.connected && wasConnected) {
+    manualHomeLock = false;
+  }
+  wasConnected = Boolean(t.connected);
+  if (autoEnterHud && layoutPref === "home" && !manualHomeLock && t.connected && !t.game_paused && num(t.speed_kmh) > 15) {
+    selectLayout(hudTargetPref, false);
+  }
   const conn = $("pill-conn");
   if (!t.connected) {
     const hadSignal = Array.isArray(t.packet_types_seen) && t.packet_types_seen.length > 0;
@@ -220,22 +267,26 @@ function renderState(payload) {
   $("b-radio").classList.toggle("active", Boolean(rMaster));
   if (payload.engineer) setText("radio-eng-lbl", payload.engineer);
 
-  renderEnvStrip(t);
-  renderAlert(t);
-  renderDial(t);
-  renderLap(t);
-  renderDuel(t);
-  renderStrategy(t);
-  renderCar(t);
-  renderCarSpecs(t);
-  pushTraceSample(t);
-  drawTelemetryTrace(t);
-  renderTower(payload, t);
+  if (effectiveLayout() === "home") {
+    renderHome(payload, t);
+  } else {
+    renderEnvStrip(t);
+    renderAlert(t);
+    renderDial(t);
+    renderLap(t);
+    renderDuel(t);
+    renderStrategy(t);
+    renderCar(t);
+    renderCarSpecs(t);
+    pushTraceSample(t);
+    drawTelemetryTrace(t);
+    renderTower(payload, t);
 
-  setText("v-map-pct", `${t.map_mapped_pct || 0}%`);
-  setText("b-map-rot", payload.features?.map_rotate_with_car ? "Car-Up" : "North-Up");
-  drawCircuitMap(t, payload.revs);
-  renderCorner(t);
+    setText("v-map-pct", `${t.map_mapped_pct || 0}%`);
+    setText("b-map-rot", payload.features?.map_rotate_with_car ? "Car-Up" : "North-Up");
+    drawCircuitMap(t, payload.revs);
+    renderCorner(t);
+  }
 
   if (inspectedDriverIdx !== null) {
     refreshDriverModalContent();
@@ -678,6 +729,15 @@ function renderCarSpecs(t) {
     ["Active Brake Bias", `${num(t.brake_bias_pct)}%`],
     ["Setup Packet", "Drive out on track or open Setup in-game to populate"],
   ]);
+
+  const prog = t.programme || {};
+  const aero = prog.aero || {};
+  const te = prog.tyre_endurance || {};
+  const fa = prog.fuel_analysis || {};
+  setText("cs-aero-verdict", aero.verdict || "Collecting Data");
+  setText("cs-aero-advice", aero.wing_advice || "Drive flying corners to evaluate wing balance");
+  setText("cs-prog-wear", t.wear_per_lap_pct > 0.05 ? `${t.wear_per_lap_pct.toFixed(1)}%/L` : "-");
+  setText("cs-prog-fuel", fa.avg_burn_per_lap_kg ? `${fa.avg_burn_per_lap_kg.toFixed(2)} kg` : "-");
 }
 
 /* ---------- Live HiDPI telemetry trace (Speed / Throttle / Brake) ---------- */
@@ -764,10 +824,314 @@ setTimeout(() => {
           pill.href = info.url || "https://github.com/gilank-dev/F1-2020-PitWall/releases";
           pill.classList.remove("hidden");
         }
+        const hNote = $("h-update-note");
+        if (hNote) {
+          const url = escHtml(info.url || "https://github.com/gilank-dev/F1-2020-PitWall/releases");
+          hNote.innerHTML = `New release available: <a href="${url}" target="_blank" rel="noopener">v${escHtml(info.latest)}</a>`;
+          hNote.classList.remove("hidden");
+        }
       }
     })
     .catch(() => {});
 }, 2500);
+
+/* ---------- HOME SCREEN & SESSION PROGRAMMES ---------- */
+let homeSessionMode = (() => {
+  const s = localStorage.getItem("f1_home_smode");
+  return ["practice", "qualifying", "race"].includes(s) ? s : "practice";
+})();
+let homeModeAutoSync = localStorage.getItem("f1_home_msync") !== "0";
+let homePracProg = (() => {
+  const p = localStorage.getItem("f1_home_prac");
+  return ["aero", "tyre", "fuel", "stint"].includes(p) ? p : "aero";
+})();
+let lastStintSig = "";
+let homeLanUrl = "";
+let homeStaticLoadedAt = 0;
+
+function syncHomeTabsUi() {
+  document.querySelectorAll(".hm-btn[data-smode]").forEach((b) => {
+    const act = b.dataset.smode === homeSessionMode;
+    b.classList.toggle("active", act);
+    b.setAttribute("aria-selected", String(act));
+  });
+  document.querySelectorAll(".h-mode-pane").forEach((p) => p.classList.remove("active"));
+  $("hp-" + homeSessionMode)?.classList.add("active");
+  $("h-prac-tabs-wrap")?.classList.toggle("hidden", homeSessionMode !== "practice");
+
+  document.querySelectorAll(".hp-btn[data-prog]").forEach((b) => {
+    const act = b.dataset.prog === homePracProg;
+    b.classList.toggle("active", act);
+    b.setAttribute("aria-selected", String(act));
+  });
+  document.querySelectorAll(".h-prac-pane").forEach((p) => p.classList.remove("active"));
+  $("hp-prac-" + homePracProg)?.classList.add("active");
+
+  if ($("h-auto-enter")) $("h-auto-enter").checked = autoEnterHud;
+  if ($("h-mode-sync")) $("h-mode-sync").checked = homeModeAutoSync;
+}
+
+function setBalanceBar(barId, valId, score) {
+  const bar = $(barId);
+  const val = $(valId);
+  const s = clamp(num(score), -100, 100);
+  if (val) val.textContent = `${s > 0 ? "+" : ""}${s.toFixed(1)}`;
+  if (!bar) return;
+  const pct = Math.abs(s) * 0.5;
+  bar.classList.remove("under", "over");
+  if (s <= -6) {
+    bar.classList.add("under");
+    bar.style.left = `${50 - pct}%`;
+    bar.style.width = `${pct}%`;
+  } else if (s >= 6) {
+    bar.classList.add("over");
+    bar.style.left = "50%";
+    bar.style.width = `${pct}%`;
+  } else {
+    bar.style.left = "48%";
+    bar.style.width = "4%";
+  }
+}
+
+function renderHome(payload, t) {
+  const udpPort = payload.config?.udp_port ?? 20777;
+  setText("h-udp-port", udpPort);
+  const hStatus = $("h-udp-status");
+  if (hStatus) {
+    if (!t.connected) {
+      hStatus.textContent = `AWAITING UDP :${udpPort}`;
+      hStatus.className = "meta-pill";
+    } else if (t.game_paused) {
+      hStatus.textContent = `PAUSED · ${num(t.packets_per_sec).toFixed(0)} Hz`;
+      hStatus.className = "meta-pill warn";
+    } else {
+      hStatus.textContent = `LIVE · ${t.track_name} · ${t.session_type}`;
+      hStatus.className = "meta-pill live";
+    }
+  }
+  $("h-udp-guide")?.classList.toggle("live-ok", Boolean(t.connected));
+  if (t.connected || t.track_name !== "-") {
+    const drv = t.player_name && t.player_name !== "-" ? t.player_name : "Driver";
+    const tm = t.player_team && t.player_team !== "-" ? ` (${t.player_team})` : "";
+    const trk = t.track_name && t.track_name !== "-" ? `${t.track_name} · ${t.session_type}` : "Waiting for circuit";
+    setText("h-driver-line", `${drv}${tm} · ${trk} · Tyre ${t.tyre_compound} (${t.tyre_age_laps}L)`);
+  } else {
+    setText("h-driver-line", `Waiting for F1 2020 telemetry packets on UDP port ${udpPort}.`);
+  }
+
+  const enterBtn = $("h-enter-hud");
+  if (enterBtn) {
+    const tgt = resolvedHudTarget();
+    const lbl = tgt.charAt(0).toUpperCase() + tgt.slice(1);
+    enterBtn.textContent = t.connected ? `Resume ${lbl} HUD` : `Open ${lbl} HUD`;
+  }
+
+  if (homeModeAutoSync && t.connected && t.session_type && t.session_type !== "-") {
+    const st = t.session_type.toLowerCase();
+    const mapped = st.includes("race")
+      ? "race"
+      : (st.includes("q1") || st.includes("q2") || st.includes("q3") || st.includes("quali"))
+        ? "qualifying"
+        : "practice";
+    if (mapped !== homeSessionMode) {
+      homeSessionMode = mapped;
+      localStorage.setItem("f1_home_smode", homeSessionMode);
+    }
+  }
+  syncHomeTabsUi();
+
+  const prog = t.programme || {};
+  // 1. Practice: Aero Balance
+  const aero = prog.aero || {};
+  const cs = t.car_setup || {};
+  const vEl = $("h-aero-verdict");
+  const verdict = aero.verdict || "Collecting Data";
+  if (vEl) {
+    vEl.textContent = verdict;
+    const vl = verdict.toLowerCase();
+    vEl.className = "hs-title" + (vl.includes("understeer") ? " understeer" : (vl.includes("oversteer") || vl.includes("damaged")) ? " oversteer" : vl.includes("balanced") ? " balanced" : "");
+  }
+  setText("h-aero-fw", cs.has_setup ? cs.front_wing : "-");
+  setText("h-aero-rw", cs.has_setup ? cs.rear_wing : "-");
+  setText("h-aero-spd", aero.straight_max_kmh > 0 ? `${aero.straight_max_kmh} km/h` : "-");
+  setText("h-aero-drs", aero.drs_max_kmh > 0 ? `${aero.drs_max_kmh} km/h` : "-");
+  setText("h-aero-samples", `HS ${num(aero.high_speed_samples)} / LS ${num(aero.low_speed_samples)}`);
+  setBalanceBar("h-hs-bar", "h-hs-val", aero.high_speed_balance);
+  setBalanceBar("h-ls-bar", "h-ls-val", aero.low_speed_balance);
+  setText("h-aero-advice", aero.wing_advice || "Drive flying corners (HS >=165 km/h & LS <165 km/h) to evaluate wing balance.");
+
+  // 2. Practice: Tyre Endurance
+  const te = prog.tyre_endurance || {};
+  const wr = te.wheel_wear_per_lap || [0, 0, 0, 0];
+  setText("h-tyre-proj", te.projected_stint_laps ? `Projected Stint Life: ~${te.projected_stint_laps.toFixed(1)} Laps` : "Awaiting Lap Wear");
+  setText("h-tyre-comp", t.tyre_compound || "-");
+  setText("h-tyre-window", te.temp_window_status || "-");
+  setText("h-tyre-f-rate", te.front_wear_per_lap > 0 ? `${te.front_wear_per_lap.toFixed(2)}%/L` : "-");
+  setText("h-tyre-r-rate", te.rear_wear_per_lap > 0 ? `${te.rear_wear_per_lap.toFixed(2)}%/L` : "-");
+  setText("h-tw-fl", wr[2] > 0 ? `${wr[2].toFixed(2)}%/L` : "-");
+  setText("h-tw-fr", wr[3] > 0 ? `${wr[3].toFixed(2)}%/L` : "-");
+  setText("h-tw-rl", wr[0] > 0 ? `${wr[0].toFixed(2)}%/L` : "-");
+  setText("h-tw-rr", wr[1] > 0 ? `${wr[1].toFixed(2)}%/L` : "-");
+  setText("h-tyre-advice", te.endurance_advice || "Complete 1 flying lap to measure per-tyre wear rate.");
+
+  // 3. Practice: Fuel / Lap
+  const fa = prog.fuel_analysis || {};
+  setText("h-fuel-avg-title", fa.avg_burn_per_lap_kg ? `Average Burn: ${fa.avg_burn_per_lap_kg.toFixed(2)} kg/lap` : "Awaiting Full Lap");
+  setText("h-fuel-mix", t.fuel_mix || "-");
+  setText("h-fuel-last", fa.last_lap_burn_kg ? `${fa.last_lap_burn_kg.toFixed(2)} kg` : "-");
+  setText("h-fuel-minmax", (fa.min_burn_kg && fa.max_burn_kg) ? `${fa.min_burn_kg.toFixed(2)} / ${fa.max_burn_kg.toFixed(2)} kg` : "-");
+  setText("h-fuel-avg", fa.avg_burn_per_lap_kg ? `${fa.avg_burn_per_lap_kg.toFixed(2)} kg/L` : "-");
+  setText("h-fuel-25", fa.est_race_fuel_25_kg ? `${fa.est_race_fuel_25_kg.toFixed(1)} kg` : "-");
+  setText("h-fuel-50", fa.est_race_fuel_50_kg ? `${fa.est_race_fuel_50_kg.toFixed(1)} kg` : "-");
+  setText("h-fuel-sess", fa.est_session_fuel_kg ? `${fa.est_session_fuel_kg.toFixed(1)} kg` : "-");
+  setText("h-fuel-advice", fa.fuel_test_advice || "Complete 1 full lap to measure exact kg/lap fuel burn.");
+
+  // 4. Practice: 1-Stint Opt
+  const st = prog.stint || {};
+  const laps = Array.isArray(st.laps) ? st.laps : [];
+  setText("h-stint-opt-title", st.optimal_stint_laps ? `Optimal 1-Stint Target: Lap ${st.optimal_stint_laps}` : "Collecting Stint Laps");
+  setText("h-stint-deg", typeof st.pace_deg_sec_per_lap === "number" ? `${st.pace_deg_sec_per_lap >= 0 ? "+" : ""}${st.pace_deg_sec_per_lap.toFixed(3)}s/L` : "-");
+  setText("h-stint-spread", typeof st.consistency_spread_ms === "number" ? `${st.consistency_spread_ms} ms` : "-");
+  setText("h-stint-opt", st.optimal_stint_laps ? `Lap ${st.optimal_stint_laps}` : "-");
+  setText("h-stint-advice", st.stint_advice || "Complete 2+ clean laps to calculate stint degradation and optimal crossover.");
+  const sSig = laps.map((l) => `${l.lap_num}:${l.lap_time_fmt}:${l.max_wear_pct}`).join("|");
+  if (sSig !== lastStintSig) {
+    lastStintSig = sSig;
+    const tb = $("h-stint-tbody");
+    if (tb) {
+      tb.innerHTML = laps.length ? laps.slice().reverse().map((l) => `<tr>
+        <td>L${l.lap_num}${l.invalid ? "*" : ""}</td>
+        <td>${escHtml(l.lap_time_fmt)}</td>
+        <td>${num(l.max_wear_pct).toFixed(1)}%</td>
+        <td>${num(l.peak_inner_temp_c)}°C</td>
+        <td>${l.fuel_burn_kg ? l.fuel_burn_kg.toFixed(2) + " kg" : "-"}</td>
+      </tr>`).join("") : '<tr><td colspan="5" class="empty-cell">No completed stint laps yet.</td></tr>';
+    }
+  }
+
+  // Qualifying pane
+  const avgIn = (t.tyres_inner_temp || [0, 0, 0, 0]).reduce((a, b) => a + b, 0) / 4;
+  const avgBrk = (t.brakes_temp || [0, 0, 0, 0]).reduce((a, b) => a + b, 0) / 4;
+  setText("h-q-title", t.connected ? `${t.session_type} Run Readiness (${t.track_name})` : "Out-Lap & Hotlap Readiness");
+  setText("h-q-pos", t.position > 0 ? `P${t.position}` : "-");
+  setText("h-q-best", t.best_lap_fmt || "-");
+  setText("h-q-left", t.session_time_left_fmt || "-");
+  setText("h-q-warmup", avgIn > 10 ? `${Math.round(avgIn)}°C Tyre / ${Math.round(avgBrk)}°C Brk` : "-");
+  setText("h-q-delta", typeof t.gap_to_leader_sec === "number" ? (t.gap_to_leader_sec <= 0.005 ? "P1 Provisional" : `+${t.gap_to_leader_sec.toFixed(3)}s to P1`) : (typeof t.live_delta_sec === "number" ? fmtSigned(t.live_delta_sec, 3) : "-"));
+  setText("h-q-ers", `${Math.round(num(t.ers_percent))}% (${num(t.ers_lap_allowance_left_mj).toFixed(2)} MJ left)`);
+  setText("h-q-traffic", t.quali_traffic_alert && t.quali_traffic_alert !== "-" ? t.quali_traffic_alert : (t.gap_ahead_sec ? `${t.rival_ahead_name} ${t.gap_ahead_sec.toFixed(1)}s ahead` : "Clear Air"));
+  setText("h-q-sector", t.weakest_sector_advice || "Drive a clean flying lap to compare Sector 1, 2, and 3 against session purple.");
+
+  // Race pane
+  setText("h-r-title", t.connected ? `${t.session_type} Pit-Wall Strategy (${t.track_name})` : "Grand Prix Readiness");
+  setText("h-r-pos", t.position > 0 ? `P${t.position}/${t.active_cars_count || "-"}` : "-");
+  setText("h-r-lap", t.total_laps > 0 ? `${t.current_lap}/${t.total_laps}` : (t.current_lap > 0 ? `${t.current_lap}` : "-"));
+  setText("h-r-sc", t.safety_car || "Normal");
+  setText("h-r-pit", t.pit_window_advice || "-");
+  setText("h-r-rejoin", t.pit_rejoin_advice || "-");
+  setText("h-r-fuel", t.connected ? `${num(t.fuel_remaining_laps) >= 0 ? "+" : ""}${num(t.fuel_remaining_laps).toFixed(2)} L (${t.fuel_mix})` : "-");
+  setText("h-r-comp", t.next_compound_advice || "-");
+  setText("h-r-overtake", t.overtake_advice || "Awaiting live race gaps and tyre data.");
+
+  // Audio & AI summary
+  setText("h-ai-status", payload.engineer || "Instant Pit-Wall");
+  setText("h-mic-dev", payload.mic?.device_name ? `${payload.mic.device_name} (${payload.mic.state || "Ready"})` : "System Default");
+  setText("h-out-dev", payload.output_device_name || "System Default");
+}
+
+function hydrateHomeStatic() {
+  const now = Date.now();
+  if (now - homeStaticLoadedAt < 4000) return;
+  homeStaticLoadedAt = now;
+  fetch("/connect-info").then((r) => r.json()).then((info) => {
+    homeLanUrl = info.primary_url || "";
+    const qr = $("h-qr-img");
+    if (qr && homeLanUrl) qr.src = "/qr.svg?url=" + encodeURIComponent(homeLanUrl);
+    const link = $("h-lan-url");
+    if (link && homeLanUrl) { link.textContent = homeLanUrl; link.href = homeLanUrl; }
+    const ck = $("h-cockpit-url");
+    if (ck && homeLanUrl) ck.href = homeLanUrl + (homeLanUrl.includes("?") ? "&" : "?") + "layout=cockpit";
+  }).catch(() => {});
+
+  fetch("/history").then((r) => r.json()).then((h) => {
+    const box = $("h-hist-list");
+    if (!box) return;
+    const laps = Array.isArray(h.laps) ? h.laps : [];
+    if (laps.length) {
+      box.innerHTML = laps.slice(0, 4).map((l) => `<div class="h-hist-row">
+        <span>${escHtml(l.track_name)} · L${l.lap_num} (${escHtml(l.compound)})</span>
+        <b>${escHtml(l.lap_time_fmt)} · P${l.position}</b>
+      </div>`).join("");
+      return;
+    }
+    const radio = Array.isArray(h.radio) ? h.radio : [];
+    if (radio.length) {
+      box.innerHTML = radio.slice(0, 4).map((m) => `<div class="h-hist-row">
+        <span>${escHtml(m.timestamp)} · ${m.role === "driver" ? "YOU" : "ENG"}</span>
+        <b>${escHtml(String(m.text || "").slice(0, 38))}</b>
+      </div>`).join("");
+      return;
+    }
+    box.innerHTML = '<div class="rf-empty">No sessions recorded yet.</div>';
+  }).catch(() => {});
+}
+
+$("h-enter-hud")?.addEventListener("click", () => selectLayout(hudTargetPref, true));
+document.querySelectorAll(".h-qbtn[data-launch]").forEach((b) => b.addEventListener("click", () => selectLayout(b.dataset.launch, true)));
+$("h-auto-enter")?.addEventListener("change", (e) => {
+  autoEnterHud = Boolean(e.target.checked);
+  localStorage.setItem("f1_auto_enter_hud", autoEnterHud ? "1" : "0");
+});
+$("h-mode-sync")?.addEventListener("change", (e) => {
+  homeModeAutoSync = Boolean(e.target.checked);
+  localStorage.setItem("f1_home_msync", homeModeAutoSync ? "1" : "0");
+  if (latestState?.telemetry) renderHome(latestState, latestState.telemetry);
+});
+document.querySelectorAll(".hm-btn[data-smode]").forEach((b) => b.addEventListener("click", () => {
+  homeSessionMode = b.dataset.smode;
+  localStorage.setItem("f1_home_smode", homeSessionMode);
+  if (latestState?.telemetry?.connected) {
+    homeModeAutoSync = false;
+    localStorage.setItem("f1_home_msync", "0");
+  }
+  syncHomeTabsUi();
+}));
+document.querySelectorAll(".hp-btn[data-prog]").forEach((b) => b.addEventListener("click", () => {
+  homePracProg = b.dataset.prog;
+  localStorage.setItem("f1_home_prac", homePracProg);
+  syncHomeTabsUi();
+}));
+$("h-copy-url")?.addEventListener("click", async () => {
+  if (!homeLanUrl) return;
+  try {
+    await navigator.clipboard.writeText(homeLanUrl);
+    setText("h-copy-url", "Copied!");
+    setTimeout(() => setText("h-copy-url", "Copy URL"), 1800);
+  } catch (_) {}
+});
+$("h-test-mic")?.addEventListener("click", async () => {
+  setText("h-audio-msg", "Recording 3.0s mic test... speak now!");
+  try {
+    const r = await fetch("/audio/test-mic", { method: "POST" });
+    const res = await r.json();
+    setText("h-audio-msg", res.ok
+      ? `PASS (${res.device_name}) -> "${res.transcript}"`
+      : `Mic check: ${res.error}`);
+  } catch (_) {
+    setText("h-audio-msg", "Mic test failed.");
+  }
+});
+$("h-test-voice")?.addEventListener("click", () => {
+  setText("h-audio-msg", "Playing Ryan UK radio sample...");
+  fetch("/audio/test-voice", { method: "POST" }).catch(() => {});
+});
+$("h-export-csv")?.addEventListener("click", () => {
+  window.location.href = "/history/export?kind=laps";
+});
+$("h-open-settings")?.addEventListener("click", openDrawer);
+
+syncHomeTabsUi();
+hydrateHomeStatic();
 
 /* ---------- TOWER / STANDINGS (Race preserved + Timing multi-column & menu) ---------- */
 function renderTower(payload, t) {
@@ -1998,6 +2362,15 @@ function mergeDeltaPayload(parsed) {
     if (omitted.includes("corners")) t.corners = cachedFullPayload.telemetry.corners;
     if (omitted.includes("track_outline")) t.track_outline = cachedFullPayload.telemetry.track_outline;
     if (omitted.includes("final_classification")) t.final_classification = cachedFullPayload.telemetry.final_classification;
+    if (omitted.includes("programme_laps") && t.programme?.stint && cachedFullPayload.telemetry.programme?.stint) {
+      t.programme = {
+        ...t.programme,
+        stint: {
+          ...t.programme.stint,
+          laps: cachedFullPayload.telemetry.programme.stint.laps,
+        },
+      };
+    }
     merged.telemetry = t;
   }
   if (omitted.includes("radio_log")) merged.radio_log = cachedFullPayload.radio_log;

@@ -627,19 +627,46 @@ pub fn instant_tactical_answer(question: &str, s: &RaceSnapshot) -> Option<Strin
     let trim = ql.trim();
 
     let active = s.connected || s.has_session_data();
+    let drv = {
+        let nm = s.player_name.trim();
+        if !nm.is_empty() && nm != "-" && !nm.starts_with("Car #") {
+            nm
+        } else {
+            "mate"
+        }
+    };
+    static PTT_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let seq = PTT_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
     if matches!(trim, "tes" | "test" | "cek" | "cek radio" | "radio check" | "halo" | "halo engineer" | "hello" | "kedengeran" | "dengar") {
         if !active {
             return Some("Radio check, five by five, loud and clear, mate! No live F1 2020 UDP stream yet, head out on track when ready.".into());
         }
-        return Some(format!("Radio check, five by five, loud and clear, mate! Telemetry live at {:.0} packets per second at {}, P{} on lap {}.", s.packets_per_sec, s.track_name, s.position, s.current_lap));
+        return Some(match seq % 3 {
+            0 => format!("Loud and clear, {drv}, five by five. Pit wall's all ears at {}, P{} on lap {}.", s.track_name, s.position, s.current_lap),
+            1 => format!("Reading you loud and clear, mate. Telemetry is live and solid at {:.0} packets per second.", s.packets_per_sec),
+            _ => format!("Copy you clear as a bell, {drv}. P{} on lap {}, what do you need?", s.position, s.current_lap),
+        });
     }
 
-    if matches!(trim, "siap" | "oke" | "ok" | "paham" | "mengerti" | "mantap" | "sip" | "gas" | "makasih" | "thanks" | "copy" | "copy that" | "roger") {
+    if matches!(trim, "siap" | "oke" | "ok" | "paham" | "mengerti" | "sip" | "gas" | "makasih" | "thanks" | "copy" | "copy that" | "roger") {
         if !active {
             return Some("Copy that! Telemetry links automatically as soon as you drive onto the circuit.".into());
         }
-        return Some(format!("Copy that, keep your rhythm clean and look after those {} tyres.", s.tyre_compound));
+        return Some(match seq % 4 {
+            0 => format!("Copy that, {drv}. Keep it pinned and look after those {} tyres.", s.tyre_compound),
+            1 => format!("Understood, {drv}. Head down, keep that rhythm."),
+            2 => "Roger, keep hitting those marks.".into(),
+            _ => "Copy, good lad. Stay focused.".into(),
+        });
+    }
+
+    if matches!(trim, "mantap" | "gila" | "yes" | "nice" | "lets go" | "let's go" | "keren" | "gaspol" | "bagus" | "mantul") {
+        return Some(match seq % 3 {
+            0 => format!("Love that energy, {drv}! Keep it rolling!"),
+            1 => "Mega stuff, mate! Stay sharp, job's not done yet.".into(),
+            _ => format!("Haha, copy that! Keep flying, {drv}."),
+        });
     }
 
     // Driver venting / frustrated ("Saat driver kesal") -> zero-token calm Mercedes-style reassurance
@@ -651,11 +678,11 @@ pub fn instant_tactical_answer(question: &str, s: &RaceSnapshot) -> Option<Strin
     ];
     let has_tech_query = contains_any(&ql, &["strategi", "strategy", "pit", "box", "bensin", "fuel", "ers", "setup", "sektor", "sector", "compare", "jelaskan", "analisis"]);
     if contains_any(&ql, &frustration_hits) && !has_tech_query {
-        let pick = (s.current_lap as usize + s.position as usize + ql.len()) % 3;
-        return Some(match pick {
-            0 => "Copy, understood. Leave it with us.".into(),
-            1 => "We hear you. Focus forward, head down.".into(),
-            _ => "Deep breath, mate. Still everything to play for.".into(),
+        return Some(match seq % 4 {
+            0 => "Copy, we hear you. Don't let it rattle you, stay in the zone.".into(),
+            1 => "Understood, mate. Park it for now, we'll deal with it after the flag.".into(),
+            2 => format!("Keep your head cool, {drv}. Channel it into lap time."),
+            _ => "Copy that. Deep breath, reset for the next sector.".into(),
         });
     }
 
@@ -726,8 +753,43 @@ pub fn instant_tactical_answer(question: &str, s: &RaceSnapshot) -> Option<Strin
         return Some("Still mapping corners cleanly on this lap; drive a clean flying lap to calibrate every turn.".into());
     }
 
+    // Practice Aero & Wing Balance Advice
+    if contains_any(&ql, &["aero", "sayap depan", "sayap belakang", "front wing", "rear wing", "wing advice", "understeer", "kurang belok", "berat belok"]) {
+        let a = &s.programme.aero;
+        let setup_txt = if s.car_setup.has_setup {
+            format!("Current wings FW {} / RW {}. ", s.car_setup.front_wing, s.car_setup.rear_wing)
+        } else {
+            String::new()
+        };
+        let speed_txt = if a.drs_max_kmh > 0 || a.straight_max_kmh > 0 {
+            format!(" Peak straight {} km/h (DRS {} km/h).", a.straight_max_kmh, a.drs_max_kmh)
+        } else {
+            String::new()
+        };
+        return Some(format!(
+            "{setup_txt}Aero verdict: {} (high-speed {:.1}, low-speed {:.1}). {}.{}",
+            a.verdict, a.high_speed_balance, a.low_speed_balance, a.wing_advice, speed_txt
+        ));
+    }
+
+    // Practice Fuel Per Lap & Tyre Endurance / Stint
+    if contains_any(&ql, &["fuel per lap", "konsumsi bensin", "boros bensin", "bakar berapa", "bensin per lap"]) {
+        let f = &s.programme.fuel_analysis;
+        let avg = f.avg_burn_per_lap_kg.map(|v| format!("{v:.2} kg/lap")).unwrap_or_else(|| "awaiting 1 full lap".into());
+        let last = f.last_lap_burn_kg.map(|v| format!("{v:.2} kg")).unwrap_or_else(|| "-".into());
+        return Some(format!("Fuel burn average {avg}, last lap {last}. {}.", f.fuel_test_advice));
+    }
+    if contains_any(&ql, &["ketahanan ban", "tyre endurance", "wear per lap", "aus per lap", "degradasi", "stint"]) {
+        let te = &s.programme.tyre_endurance;
+        let st = &s.programme.stint;
+        return Some(format!(
+            "Tyre endurance: front {:.2}% per lap vs rear {:.2}% per lap ({} window). {}. {}",
+            te.front_wear_per_lap, te.rear_wear_per_lap, te.temp_window_status, te.endurance_advice, st.stint_advice
+        ));
+    }
+
     // Car Setup
-    if contains_any(&ql, &["setup", "sayap berapa", "aero", "differential", "diff", "suspensi", "suspension", "psi", "tekanan ban", "tyre pressure"]) {
+    if contains_any(&ql, &["setup", "sayap berapa", "differential", "diff", "suspensi", "suspension", "psi", "tekanan ban", "tyre pressure"]) {
         if contains_any(&ql, &["psi", "tekanan ban", "tyre pressure"]) {
             let p = s.tyres_pressure;
             return Some(format!("Live tyre pressures: front left {} PSI, front right {} PSI, rear left {} PSI, rear right {} PSI.", p[2], p[3], p[0], p[1]));

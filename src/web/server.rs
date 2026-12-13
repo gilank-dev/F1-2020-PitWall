@@ -30,6 +30,7 @@ use super::keepalive_mp4::KEEPALIVE_MP4;
 const INDEX_HTML: &str = include_str!("../../ui/index.html");
 const STYLES_CSS: &str = include_str!("../../ui/styles.css");
 const APP_JS: &str = include_str!("../../ui/app.js");
+const APP_ICO: &[u8] = include_bytes!("../../assets/app.ico");
 
 #[derive(Clone)]
 struct WebState {
@@ -118,6 +119,7 @@ pub fn build_router(rt: Arc<PitWallRuntime>, web_port: u16, has_desktop: bool) -
     };
     Router::new()
         .route("/", get(serve_index))
+        .route("/favicon.ico", get(serve_favicon))
         .route("/styles.css", get(serve_css))
         .route("/app.js", get(serve_js))
         .route("/events", get(sse_events))
@@ -207,6 +209,14 @@ async fn serve_index() -> Html<&'static str> {
     Html(INDEX_HTML)
 }
 
+async fn serve_favicon() -> Response {
+    (
+        [(header::CONTENT_TYPE, "image/x-icon")],
+        APP_ICO,
+    )
+        .into_response()
+}
+
 async fn serve_css() -> Response {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
@@ -237,12 +247,13 @@ struct StreamRevs {
     corners_ver: u64,
     leaderboard_ver: u64,
     class_ver: u64,
+    prog_ver: u64,
     radio_ver: u64,
     cfg_ver: u64,
 }
 
 fn build_stream_payload(st: &WebState, is_loopback: bool, revs: &mut StreamRevs) -> String {
-    let (snap, omitted, outline_v, corners_v, lb_v, class_v) = {
+    let (snap, omitted, outline_v, corners_v, lb_v, class_v, prog_v) = {
         let Ok(eng) = st.rt.telemetry.lock() else {
             return build_live_payload(st, is_loopback).to_string();
         };
@@ -250,7 +261,8 @@ fn build_stream_payload(st: &WebState, is_loopback: bool, revs: &mut StreamRevs)
         let need_corners = !revs.initialized || eng.corners_ver != revs.corners_ver;
         let need_lb = !revs.initialized || eng.leaderboard_ver != revs.leaderboard_ver;
         let need_class = !revs.initialized || eng.class_ver != revs.class_ver;
-        let mut omitted: Vec<&'static str> = Vec::with_capacity(5);
+        let need_prog = !revs.initialized || eng.programme_ver != revs.prog_ver;
+        let mut omitted: Vec<&'static str> = Vec::with_capacity(6);
         if !need_lb {
             omitted.push("leaderboard");
         }
@@ -264,9 +276,12 @@ fn build_stream_payload(st: &WebState, is_loopback: bool, revs: &mut StreamRevs)
             omitted.push("final_classification");
             omitted.push("lobby_players");
         }
+        if !need_prog {
+            omitted.push("programme_laps");
+        }
         let s = eng
             .state
-            .clone_for_stream(need_lb, need_outline, need_corners, need_class);
+            .clone_for_stream(need_lb, need_outline, need_corners, need_class, need_prog);
         (
             s,
             omitted,
@@ -274,6 +289,7 @@ fn build_stream_payload(st: &WebState, is_loopback: bool, revs: &mut StreamRevs)
             eng.corners_ver,
             eng.leaderboard_ver,
             eng.class_ver,
+            eng.programme_ver,
         )
     };
 
@@ -335,6 +351,7 @@ fn build_stream_payload(st: &WebState, is_loopback: bool, revs: &mut StreamRevs)
     revs.corners_ver = corners_v;
     revs.leaderboard_ver = lb_v;
     revs.class_ver = class_v;
+    revs.prog_ver = prog_v;
     revs.radio_ver = radio_v;
     revs.cfg_ver = cfg_v;
 

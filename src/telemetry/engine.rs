@@ -65,6 +65,125 @@ pub struct CarSetupSnapshot {
     pub fuel_load_kg: f32,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AeroBalanceSnapshot {
+    pub high_speed_samples: u32,
+    pub low_speed_samples: u32,
+    pub high_speed_balance: f32, // -100 understeer .. 0 neutral .. +100 oversteer
+    pub low_speed_balance: f32,
+    pub verdict: String,
+    pub wing_advice: String,
+    pub straight_max_kmh: u16,
+    pub drs_max_kmh: u16,
+    pub bottoming_events: u32,
+}
+
+impl Default for AeroBalanceSnapshot {
+    fn default() -> Self {
+        Self {
+            high_speed_samples: 0,
+            low_speed_samples: 0,
+            high_speed_balance: 0.0,
+            low_speed_balance: 0.0,
+            verdict: "Collecting Data".into(),
+            wing_advice: "Drive flying corners (HS >=165 km/h & LS <165 km/h) to evaluate wing balance".into(),
+            straight_max_kmh: 0,
+            drs_max_kmh: 0,
+            bottoming_events: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TyreEnduranceSnapshot {
+    pub front_wear_per_lap: f32,
+    pub rear_wear_per_lap: f32,
+    pub wheel_wear_per_lap: [f32; 4], // RL, RR, FL, FR
+    pub projected_stint_laps: Option<f32>,
+    pub temp_window_status: String,
+    pub endurance_advice: String,
+}
+
+impl Default for TyreEnduranceSnapshot {
+    fn default() -> Self {
+        Self {
+            front_wear_per_lap: 0.0,
+            rear_wear_per_lap: 0.0,
+            wheel_wear_per_lap: [0.0; 4],
+            projected_stint_laps: None,
+            temp_window_status: "-".into(),
+            endurance_advice: "Complete 1 flying lap to measure per-tyre wear rate".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FuelAnalysisSnapshot {
+    pub last_lap_burn_kg: Option<f32>,
+    pub avg_burn_per_lap_kg: Option<f32>,
+    pub min_burn_kg: Option<f32>,
+    pub max_burn_kg: Option<f32>,
+    pub est_race_fuel_25_kg: Option<f32>,
+    pub est_race_fuel_50_kg: Option<f32>,
+    pub est_session_fuel_kg: Option<f32>,
+    pub fuel_test_advice: String,
+}
+
+impl Default for FuelAnalysisSnapshot {
+    fn default() -> Self {
+        Self {
+            last_lap_burn_kg: None,
+            avg_burn_per_lap_kg: None,
+            min_burn_kg: None,
+            max_burn_kg: None,
+            est_race_fuel_25_kg: None,
+            est_race_fuel_50_kg: None,
+            est_session_fuel_kg: None,
+            fuel_test_advice: "Complete 1 full lap to measure exact kg/lap fuel burn".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StintLapPoint {
+    pub lap_num: u8,
+    pub lap_time_sec: f32,
+    pub lap_time_fmt: String,
+    pub max_wear_pct: f32,
+    pub peak_inner_temp_c: u8,
+    pub fuel_burn_kg: Option<f32>,
+    pub invalid: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StintOptSnapshot {
+    pub laps: Vec<StintLapPoint>,
+    pub pace_deg_sec_per_lap: Option<f32>,
+    pub consistency_spread_ms: Option<u32>,
+    pub optimal_stint_laps: Option<u8>,
+    pub stint_advice: String,
+}
+
+impl Default for StintOptSnapshot {
+    fn default() -> Self {
+        Self {
+            laps: Vec::new(),
+            pace_deg_sec_per_lap: None,
+            consistency_spread_ms: None,
+            optimal_stint_laps: None,
+            stint_advice: "Complete 2+ clean laps to calculate stint degradation and optimal crossover".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ProgrammeTelemetry {
+    pub aero: AeroBalanceSnapshot,
+    pub tyre_endurance: TyreEnduranceSnapshot,
+    pub fuel_analysis: FuelAnalysisSnapshot,
+    pub stint: StintOptSnapshot,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct WeatherForecastItem {
     pub time_offset_min: u8,
@@ -330,6 +449,7 @@ pub struct RaceSnapshot {
     pub s3_start_frac: f32,
     pub corners: Vec<CornerNode>,
     pub next_corner: Option<NextCornerCue>,
+    pub programme: ProgrammeTelemetry,
 }
 
 impl Default for RaceSnapshot {
@@ -515,6 +635,7 @@ impl Default for RaceSnapshot {
             s3_start_frac: 0.67,
             corners: Vec::new(),
             next_corner: None,
+            programme: ProgrammeTelemetry::default(),
         }
     }
 }
@@ -562,6 +683,7 @@ impl RaceSnapshot {
         inc_outline: bool,
         inc_corners: bool,
         inc_class: bool,
+        inc_prog_laps: bool,
     ) -> Self {
         Self {
             connected: self.connected,
@@ -744,6 +866,18 @@ impl RaceSnapshot {
             s3_start_frac: self.s3_start_frac,
             corners: if inc_corners { self.corners.clone() } else { Vec::new() },
             next_corner: self.next_corner.clone(),
+            programme: ProgrammeTelemetry {
+                aero: self.programme.aero.clone(),
+                tyre_endurance: self.programme.tyre_endurance.clone(),
+                fuel_analysis: self.programme.fuel_analysis.clone(),
+                stint: StintOptSnapshot {
+                    laps: if inc_prog_laps { self.programme.stint.laps.clone() } else { Vec::new() },
+                    pace_deg_sec_per_lap: self.programme.stint.pace_deg_sec_per_lap,
+                    consistency_spread_ms: self.programme.stint.consistency_spread_ms,
+                    optimal_stint_laps: self.programme.stint.optimal_stint_laps,
+                    stint_advice: self.programme.stint.stint_advice.clone(),
+                },
+            },
         }
     }
 
@@ -854,6 +988,35 @@ impl RaceSnapshot {
             .map(|c| format!("Next Corner: {} ({:.0}m)", c.hint, c.distance_m))
             .unwrap_or_else(|| "Next Corner: Mapping".into());
 
+        let aero = &self.programme.aero;
+        let te = &self.programme.tyre_endurance;
+        let fa = &self.programme.fuel_analysis;
+        let st = &self.programme.stint;
+        let prog_str = format!(
+            "Aero Verdict: {} (HS {:.1}, LS {:.1}, Samples HS:{} LS:{}) | Wing Advice: {} | Peak Straight/DRS: {}/{} km/h | Bottoming: {}\n\
+             Tyre Endurance: Front {:.2}%/L vs Rear {:.2}%/L (Window: {}) | {}\n\
+             Fuel Burn: Last {} kg, Avg {} kg/L | {}\n\
+             Stint Opt ({} laps): {}",
+            aero.verdict,
+            aero.high_speed_balance,
+            aero.low_speed_balance,
+            aero.high_speed_samples,
+            aero.low_speed_samples,
+            aero.wing_advice,
+            aero.straight_max_kmh,
+            aero.drs_max_kmh,
+            aero.bottoming_events,
+            te.front_wear_per_lap,
+            te.rear_wear_per_lap,
+            te.temp_window_status,
+            te.endurance_advice,
+            fa.last_lap_burn_kg.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
+            fa.avg_burn_per_lap_kg.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
+            fa.fuel_test_advice,
+            st.laps.len(),
+            st.stint_advice
+        );
+
         format!(
             "Session: {} at {} ({}m) | Time Left: {} | Weather: {} (Track {}C, Air {}C) | Forecast: {}\n\
              Track Status: {} (SC/VSC Delta: {:+.2}s) | Flag: {} | Hazard: {}\n\
@@ -865,6 +1028,7 @@ impl RaceSnapshot {
              Fuel: {:.2}/{:.1}kg ({:+.2}L, Burn {}, Mix {}) | ERS: {:.0}% ({}, Deploy {:.2}/4.00 MJ, K/H {:.2}/{:.2} MJ)\n\
              Damage: FL Wing {}%, FR Wing {}%, Rear Wing {}%, Engine {}% ({}C), Gearbox {}% | DRS Fault: {}\n\
              Setup: {}\n\
+             PRACTICE PROGRAMME & AERO:\n{}\n\
              Advice: Pit={} | Rejoin={} | Overtake={} | Fuel={} | ERS={} | Balance={}\n\
              TIMING TOWER ({} CARS):\n{}",
             self.session_type, self.track_name, self.track_length_m, self.session_time_left_fmt,
@@ -889,6 +1053,7 @@ impl RaceSnapshot {
             self.front_left_wing_dmg, self.front_right_wing_dmg, self.rear_wing_dmg, self.engine_dmg, self.engine_temp_c, self.gearbox_dmg,
             self.drs_fault,
             setup_str,
+            prog_str,
             self.pit_window_advice, self.pit_rejoin_advice, self.overtake_advice, self.fuel_advice, self.ers_advice, self.setup_balance_advice,
             grid_lines.len(), grid_lines.join("\n")
         )
@@ -910,6 +1075,7 @@ pub struct TelemetryEngine {
     pub corners_ver: u64,
     pub leaderboard_ver: u64,
     pub class_ver: u64,
+    pub programme_ver: u64,
     cars: Vec<DriverStanding>,
     participants: HashMap<u8, String>,
     team_names: HashMap<u8, String>,
@@ -994,6 +1160,41 @@ pub struct TelemetryEngine {
     lockup_times: VecDeque<f64>,
     prev_s1_ms_seen: u16,
     prev_rain_eta_bucket: Option<u8>,
+    aero_setup_key: Option<(u8, u8)>,
+    aero_hs_ema: f32,
+    aero_ls_ema: f32,
+    aero_hs_samples: u32,
+    aero_ls_samples: u32,
+    aero_straight_max: u16,
+    aero_drs_max: u16,
+    aero_bottoming_events: u32,
+    last_bottoming_at: f64,
+    prev_lap_start_fuel: Option<f32>,
+    prev_lap_start_wear: Option<[f32; 4]>,
+    fuel_lap_burns: Vec<f32>,
+    wheel_wear_deltas: Vec<[f32; 4]>,
+    stint_peak_inner_c: u8,
+    shuffle_bags: HashMap<String, Vec<usize>>,
+    shuffle_last: HashMap<String, usize>,
+    shuffle_rng: u64,
+    last_paced_emit_at: f64,
+    last_any_emit_at: f64,
+    prev_speed_for_impact: u16,
+    spin_since: Option<f64>,
+    stationary_since: Option<f64>,
+    wrong_way_since: Option<f64>,
+    prev_player_lap_dist: f32,
+    was_off_or_slow_rejoin: bool,
+    track_limits_warnings: u8,
+    prev_raw_weather: u8,
+    was_raining: bool,
+    chequered_flag_seen: bool,
+    dirty_air_laps: u8,
+    dirty_air_last_lap: u8,
+    plan_b_called_stint: bool,
+    no_more_stops_called: bool,
+    prev_overall_best_ms: u32,
+    last_stint_lap_time: f32,
 }
 
 impl TelemetryEngine {
@@ -1025,6 +1226,7 @@ impl TelemetryEngine {
             corners_ver: 1,
             leaderboard_ver: 1,
             class_ver: 1,
+            programme_ver: 1,
             cars,
             participants: HashMap::new(),
             team_names: HashMap::new(),
@@ -1106,7 +1308,71 @@ impl TelemetryEngine {
             lockup_times: VecDeque::with_capacity(8),
             prev_s1_ms_seen: 0,
             prev_rain_eta_bucket: None,
+            aero_setup_key: None,
+            aero_hs_ema: 0.0,
+            aero_ls_ema: 0.0,
+            aero_hs_samples: 0,
+            aero_ls_samples: 0,
+            aero_straight_max: 0,
+            aero_drs_max: 0,
+            aero_bottoming_events: 0,
+            last_bottoming_at: 0.0,
+            prev_lap_start_fuel: None,
+            prev_lap_start_wear: None,
+            fuel_lap_burns: Vec::new(),
+            wheel_wear_deltas: Vec::new(),
+            stint_peak_inner_c: 0,
+            shuffle_bags: HashMap::new(),
+            shuffle_last: HashMap::new(),
+            shuffle_rng: 0x9E37_79B9_7F4A_7C15,
+            last_paced_emit_at: 0.0,
+            last_any_emit_at: 0.0,
+            prev_speed_for_impact: 0,
+            spin_since: None,
+            stationary_since: None,
+            wrong_way_since: None,
+            prev_player_lap_dist: 0.0,
+            was_off_or_slow_rejoin: false,
+            track_limits_warnings: 0,
+            prev_raw_weather: 0,
+            was_raining: false,
+            chequered_flag_seen: false,
+            dirty_air_laps: 0,
+            dirty_air_last_lap: 0,
+            plan_b_called_stint: false,
+            no_more_stops_called: false,
+            prev_overall_best_ms: 0,
+            last_stint_lap_time: 0.0,
         }
+    }
+
+    fn bag_pick(&mut self, cat: &str, len: usize) -> usize {
+        if len <= 1 {
+            return 0;
+        }
+        let bag = self.shuffle_bags.entry(cat.into()).or_default();
+        if bag.is_empty() {
+            let mut items: Vec<usize> = (0..len).collect();
+            let mut x = self.shuffle_rng ^ (len as u64).wrapping_mul(0x517cc1b727220a95);
+            for i in (1..items.len()).rev() {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                let j = (x as usize) % (i + 1);
+                items.swap(i, j);
+            }
+            self.shuffle_rng = x.max(1);
+            if let Some(&prev) = self.shuffle_last.get(cat) {
+                if items.last() == Some(&prev) && items.len() >= 2 {
+                    let last_idx = items.len() - 1;
+                    items.swap(0, last_idx);
+                }
+            }
+            *bag = items;
+        }
+        let pick = bag.pop().unwrap_or(0);
+        self.shuffle_last.insert(cat.into(), pick);
+        pick
     }
 
     fn player_call_name(&self) -> String {
@@ -1196,6 +1462,7 @@ impl TelemetryEngine {
             }
         }
         self.cooldowns.insert(key.into(), now);
+        self.last_any_emit_at = now;
         out.push(RadioEvent {
             key: key.into(),
             priority: prio,
@@ -1208,6 +1475,21 @@ impl TelemetryEngine {
                 self.state.recent_events.remove(0);
             }
             self.state.recent_events.push(entry);
+        }
+    }
+
+    fn emit_paced(&mut self, out: &mut Vec<RadioEvent>, key: &str, prio: u8, msg: String, cd: f64, global_gap: f64, now: f64) {
+        let pace_t = if self.session_time_s > 0.0 { self.session_time_s as f64 } else { now };
+        if pace_t < self.last_paced_emit_at {
+            self.last_paced_emit_at = 0.0;
+        }
+        if prio > 0 && self.last_paced_emit_at > 0.0 && pace_t - self.last_paced_emit_at < global_gap {
+            return;
+        }
+        let prev_len = out.len();
+        self.emit(out, key, prio, msg, cd, now);
+        if out.len() > prev_len {
+            self.last_paced_emit_at = pace_t;
         }
     }
 
@@ -1340,6 +1622,31 @@ impl TelemetryEngine {
         self.state.fuel_burn_per_lap_kg = None;
         self.state.wear_per_lap_pct = 0.0;
         self.state.est_tyre_laps_left = None;
+        self.reset_aero_accumulators();
+        self.aero_setup_key = None;
+        self.prev_lap_start_fuel = None;
+        self.prev_lap_start_wear = None;
+        self.fuel_lap_burns.clear();
+        self.wheel_wear_deltas.clear();
+        self.stint_peak_inner_c = 0;
+        self.state.programme = ProgrammeTelemetry::default();
+        self.programme_ver = self.programme_ver.wrapping_add(1);
+        self.prev_speed_for_impact = 0;
+        self.spin_since = None;
+        self.stationary_since = None;
+        self.wrong_way_since = None;
+        self.prev_player_lap_dist = 0.0;
+        self.was_off_or_slow_rejoin = false;
+        self.track_limits_warnings = 0;
+        self.prev_raw_weather = 0;
+        self.was_raining = false;
+        self.chequered_flag_seen = false;
+        self.dirty_air_laps = 0;
+        self.dirty_air_last_lap = 0;
+        self.plan_b_called_stint = false;
+        self.no_more_stops_called = false;
+        self.prev_overall_best_ms = 0;
+        self.last_stint_lap_time = 0.0;
     }
 
     fn driver_name_for(&self, idx: u8, fallback_pos: u8) -> String {
@@ -1573,40 +1880,142 @@ impl TelemetryEngine {
             }
             if self.lockup_times.len() >= 2 {
                 let target_bb = self.state.brake_bias_pct.saturating_sub(2).max(50);
-                self.emit(
-                    out,
-                    "brake_lockup_repeat",
-                    2,
-                    format!("Repeated front locking! Move brake bias rearward to {target_bb} percent."),
-                    35.0,
-                    now,
-                );
+                let idx = self.bag_pick("brake_bias_shift_rear", 2);
+                let msg = if idx == 0 {
+                    format!("Repeated front locking! Move brake bias rearward to {target_bb} percent.")
+                } else {
+                    "Fronts locking up easily now, shift brake bias rearward a couple of clicks.".into()
+                };
+                self.emit(out, "brake_lockup_repeat", 2, msg, 35.0, now);
             } else {
-                self.emit(
-                    out,
-                    "brake_lockup",
-                    2,
-                    "Front locking under braking, ease pressure or move brake bias rearward.".into(),
-                    45.0,
-                    now,
-                );
+                let drv = self.player_call_name();
+                let msg = match self.bag_pick("brake_lockup", 3) {
+                    0 => "Front locking under braking, ease pressure or move brake bias rearward.".into(),
+                    1 => format!("Big puff of smoke on the front left, {drv}. Watch for a flat spot."),
+                    _ => "Careful on the brake pedal, fronts locking up in the slow corners.".into(),
+                };
+                self.emit(out, "brake_lockup", 2, msg, 45.0, now);
             }
         }
         if self.state.wheel_spin && self.state.pit_status == 0 && features.tyre_temp_wear {
             let since = *self.wheel_spin_since.get_or_insert(now);
             if now - since >= 0.35 {
-                self.emit(
-                    out,
-                    "wheel_spin_warn",
-                    3,
-                    "Heavy rear wheelspin on exit, smooth the throttle pickup to save rear grip.".into(),
-                    45.0,
-                    now,
-                );
+                let drv = self.player_call_name();
+                let msg = if self.raw_weather >= 3 && (1..=3).contains(&self.state.gear) {
+                    match self.bag_pick("short_shift_rain", 2) {
+                        0 => format!("Try short-shifting out of the slow corners, {drv}. Keep the torque smooth on the exit."),
+                        _ => "Traction is sketchy out there, shift up early in second and third gear.".into(),
+                    }
+                } else {
+                    match self.bag_pick("wheel_spin_warn", 3) {
+                        0 => "Heavy rear wheelspin on exit, smooth the throttle pickup to save rear grip.".into(),
+                        1 => format!("Lighting up the rears on exit, {drv}. Be gentler on the right foot."),
+                        _ => "Too much wheelspin out of the hairpins, you're chewing through the rear tyres.".into(),
+                    }
+                };
+                let key = if self.raw_weather >= 3 && (1..=3).contains(&self.state.gear) { "short_shift_rain" } else { "wheel_spin_warn" };
+                self.emit(out, key, 2, msg, 45.0, now);
             }
         } else {
             self.wheel_spin_since = None;
         }
+
+        // Category H & J: Incident Detection (Heavy Impact, Spin, Kerb/Wall) from Motion G-Force & Yaw
+        let drv = self.player_call_name();
+        let speed_drop = self.prev_speed_for_impact.saturating_sub(self.state.speed_kmh);
+        if self.state.pit_status == 0 && self.state.current_lap >= 1 {
+            if (self.state.g_lon.abs() >= 4.5 || self.state.g_lat.abs() >= 4.8 || self.state.g_vert.abs() >= 4.2) && speed_drop >= 45 && features.damage_alerts {
+                let msg = match self.bag_pick("heavy_impact", 3) {
+                    0 => format!("Big impact, {drv}, are you okay? Give me a radio check, checking car telemetry now."),
+                    1 => "Heavy hit! Tell me you're alright, mate. Let's see if the car can still roll.".into(),
+                    _ => "Whoa, hard shunt. Are you okay? Checking wing and suspension damage now.".into(),
+                };
+                self.emit(out, "heavy_impact", 0, msg, 25.0, now);
+            } else if self.state.speed_kmh >= 35 && pkt.angular_velocity[1].abs() >= 1.85 && pkt.wheel_slip[0].max(pkt.wheel_slip[1]) >= 0.65 && features.track_hazards {
+                let since = *self.spin_since.get_or_insert(now);
+                if now - since >= 0.25 {
+                    let msg = match self.bag_pick("spin_detected", 3) {
+                        0 => "Spin detected! Lock the brakes, hold it, check traffic before you rejoin.".into(),
+                        1 => format!("You've spun it, {drv}. Stay on the brakes, wait for a clean gap, then get going."),
+                        _ => "Easy, easy, get it straightened out. Watch cars coming through behind.".into(),
+                    };
+                    self.emit(out, "spin_detected", 0, msg, 18.0, now);
+                }
+            } else {
+                self.spin_since = None;
+            }
+            if (self.raw_weather >= 3 || self.state.front_left_wing_dmg.max(self.state.front_right_wing_dmg) >= 5)
+                && self.state.speed_kmh >= 85
+                && self.state.speed_kmh <= 215
+                && self.state.g_vert.abs() >= 1.95
+                && features.track_hazards
+            {
+                let msg = match self.bag_pick("kerb_avoid_warn", 2) {
+                    0 => format!("Stay off the painted kerbs, {drv}, they're like ice right now."),
+                    _ => "Keep it off the big sausage kerbs, protect that floor and front wing.".into(),
+                };
+                self.emit_paced(out, "kerb_avoid_warn", 2, msg, 65.0, 3.5, now);
+            }
+            if features.tyre_temp_wear && (self.state.wheel_lockups[0] || self.state.wheel_lockups[1]) && self.raw_weather >= 3 {
+                self.emit_paced(
+                    out,
+                    "brake_bias_fwd",
+                    2,
+                    "Track is getting slick, move brake bias forward one or two percent to stop the rears locking.".into(),
+                    55.0,
+                    3.5,
+                    now,
+                );
+            }
+        }
+        self.prev_speed_for_impact = self.state.speed_kmh;
+
+        // Aero Balance & Straight-Line Speed sampling (real Motion + Telemetry sensors, zero fake data)
+        let wing_dmg = self
+            .state
+            .front_left_wing_dmg
+            .max(self.state.front_right_wing_dmg)
+            .max(self.state.rear_wing_dmg);
+        if self.state.pit_status == 0 && !self.state.off_track && self.state.speed_kmh >= 65 && wing_dmg < 5 {
+            if self.last_throttle >= 0.95 && self.last_brake <= 0.02 && self.last_steer.abs() <= 0.08 && self.state.speed_kmh >= 210 {
+                if self.state.drs_active {
+                    if self.state.speed_kmh > self.aero_drs_max {
+                        self.aero_drs_max = self.state.speed_kmh;
+                    }
+                } else if self.state.speed_kmh > self.aero_straight_max {
+                    self.aero_straight_max = self.state.speed_kmh;
+                }
+            }
+            if self.state.speed_kmh >= 235 && self.state.g_vert.abs() >= 2.2 && (now - self.last_bottoming_at >= 1.5) {
+                self.last_bottoming_at = now;
+                self.aero_bottoming_events = self.aero_bottoming_events.saturating_add(1);
+            }
+            if self.state.g_lat.abs() >= 0.85 && self.last_brake <= 0.30 && self.last_steer.abs() >= 0.12 {
+                let front_slip = (pkt.wheel_slip[2].abs() + pkt.wheel_slip[3].abs()) * 0.5;
+                let rear_slip = (pkt.wheel_slip[0].abs() + pkt.wheel_slip[1].abs()) * 0.5;
+                let front_surf = (self.state.tyres_surface_temp[2] as f32 + self.state.tyres_surface_temp[3] as f32) * 0.5;
+                let rear_surf = (self.state.tyres_surface_temp[0] as f32 + self.state.tyres_surface_temp[1] as f32) * 0.5;
+                let raw_bal = ((rear_slip - front_slip) * 145.0 + (rear_surf - front_surf) * 0.65).clamp(-100.0, 100.0);
+                if self.state.speed_kmh >= 165 {
+                    let alpha = if self.aero_hs_samples < 20 { 0.08 } else { 0.04 };
+                    self.aero_hs_ema = if self.aero_hs_samples == 0 {
+                        raw_bal
+                    } else {
+                        self.aero_hs_ema * (1.0 - alpha) + raw_bal * alpha
+                    };
+                    self.aero_hs_samples = self.aero_hs_samples.saturating_add(1);
+                } else {
+                    let alpha = if self.aero_ls_samples < 20 { 0.08 } else { 0.04 };
+                    self.aero_ls_ema = if self.aero_ls_samples == 0 {
+                        raw_bal
+                    } else {
+                        self.aero_ls_ema * (1.0 - alpha) + raw_bal * alpha
+                    };
+                    self.aero_ls_samples = self.aero_ls_samples.saturating_add(1);
+                }
+            }
+        }
+        self.recompute_aero_verdict();
 
         // Spatial 3-band proximity spotter
         if self.state.speed_kmh < 40
@@ -1655,19 +2064,41 @@ impl TelemetryEngine {
             if features.spotter && new_state != self.spotter_state {
                 match new_state {
                     "three_wide" => {
-                        self.emit(out, "spot_3w", 1, "Three wide! Watch left and right.".into(), 4.5, now);
+                        let msg = match self.bag_pick("spot_3w", 3) {
+                            0 => "Three wide! Watch left and right.",
+                            1 => "Three wide! Middle of the sandwich, hold straight!",
+                            _ => "Cars both sides! Keep it dead straight!",
+                        };
+                        self.emit(out, "spot_3w", 0, msg.into(), 4.0, now);
                         self.spotter_since = now;
                     }
                     "left" => {
-                        self.emit(out, "spot_left", 1, "Car on the left, hold your line.".into(), 4.5, now);
+                        let msg = match self.bag_pick("spot_left", 4) {
+                            0 => "Car on the left, hold your line.",
+                            1 => "On your left.",
+                            2 => "Car left, give him room.",
+                            _ => "Left side, don't drift.",
+                        };
+                        self.emit(out, "spot_left", 0, msg.into(), 4.0, now);
                         self.spotter_since = now;
                     }
                     "right" => {
-                        self.emit(out, "spot_right", 1, "Car on the right, hold your line.".into(), 4.5, now);
+                        let msg = match self.bag_pick("spot_right", 4) {
+                            0 => "Car on the right, hold your line.",
+                            1 => "On your right.",
+                            2 => "Car right, leave a car's width.",
+                            _ => "Right side, stay left.",
+                        };
+                        self.emit(out, "spot_right", 0, msg.into(), 4.0, now);
                         self.spotter_since = now;
                     }
                     "clear" if self.spotter_state != "clear" && now - self.spotter_since >= 0.9 => {
-                        self.emit(out, "spot_clear", 2, "All clear.".into(), 4.0, now);
+                        let msg = match self.bag_pick("spot_clear", 3) {
+                            0 => "All clear.",
+                            1 => "You're clear, back to the racing line.",
+                            _ => "All clear, push on.",
+                        };
+                        self.emit(out, "spot_clear", 2, msg.into(), 4.0, now);
                     }
                     _ => {}
                 }
@@ -1794,10 +2225,48 @@ impl TelemetryEngine {
                     now,
                 );
                 self.prev_track_temp_c = Some(pkt.track_temperature);
+            } else if -drop >= 3 && self.state.current_lap >= 1 && features.pit_strategy {
+                self.emit_paced(
+                    out,
+                    "track_temp_spike",
+                    3,
+                    format!("Sun's out, track temp jumped to {} degrees. Watch for rear thermal deg.", pkt.track_temperature),
+                    140.0,
+                    3.5,
+                    now,
+                );
+                self.prev_track_temp_c = Some(pkt.track_temperature);
             }
         } else if pkt.track_temperature > 0 {
             self.prev_track_temp_c = Some(pkt.track_temperature);
         }
+
+        // Category K: Dynamic Weather Evolution
+        if self.state.current_lap >= 1 && features.pit_strategy && pkt.weather != self.prev_raw_weather {
+            let drv_w = self.player_call_name();
+            if self.prev_raw_weather <= 2 && pkt.weather == 3 {
+                self.was_raining = true;
+                let msg = match self.bag_pick("rain_started_drops", 2) {
+                    0 => format!("First drops of rain reported on the pit wall, {drv_w}. Grip might start dipping in Sector {}.", self.state.sector),
+                    _ => "Light drizzle starting now. Still slicks for the moment, let me know how the grip feels.".into(),
+                };
+                self.emit_paced(out, "rain_started_drops", 2, msg, 90.0, 3.5, now);
+            } else if self.prev_raw_weather <= 3 && pkt.weather >= 4 {
+                self.was_raining = true;
+                let msg = match self.bag_pick("rain_intensifying", 2) {
+                    0 => "Rain is getting heavier, standing water building up. Watch for aquaplaning on the straights.".into(),
+                    _ => "Radar shows a heavy cell right over the circuit, conditions worsening fast.".into(),
+                };
+                self.emit(out, "rain_intensifying", 1, msg, 75.0, now);
+            } else if self.prev_raw_weather >= 3 && pkt.weather <= 2 {
+                let msg = match self.bag_pick("rain_easing", 2) {
+                    0 => "Rain is backing off now, radar looks clear for the next 15 minutes.".into(),
+                    _ => format!("Sky's brightening up, {drv_w}. Hold on, a dry line should start forming soon."),
+                };
+                self.emit_paced(out, "rain_easing", 2, msg, 90.0, 3.5, now);
+            }
+        }
+        self.prev_raw_weather = pkt.weather;
 
         self.rain_eta_min = rain_eta.map(|r| r.0);
         if let Some((eta, wname)) = rain_eta {
@@ -1848,8 +2317,22 @@ impl TelemetryEngine {
                     3 => {
                         self.emit(out, "formation_lap", 2, "Formation lap underway. Warm those tyres, big burnouts, build brake temp smoothly.".into(), 60.0, now);
                     }
-                    0 if matches!(self.prev_sc, 1 | 2) => {
-                        self.emit(out, "sc_end", 1, "Safety Car in this lap! Restart this lap, keep temperature in the tyres.".into(), 10.0, now);
+                    0 if self.prev_sc == 1 => {
+                        let leader = self.cars.iter().find(|c| c.position == 1).map(|c| c.name.clone()).unwrap_or_else(|| "the leader".into());
+                        let rival = if self.state.rival_ahead_name != "-" { self.state.rival_ahead_name.clone() } else { leader.clone() };
+                        let msg = match self.bag_pick("sc_restart_prep", 3) {
+                            0 => format!("Safety Car lights are out! {leader} controls the pace, stay sharp on the throttle, don't get caught sleeping."),
+                            1 => format!("Safety Car in this lap! Expect {leader} to back the pack up, warm the fronts and be ready to pounce."),
+                            _ => format!("Green flag coming soon, stay right on {rival}'s gearbox for the restart!"),
+                        };
+                        self.emit(out, "sc_end", 1, msg, 10.0, now);
+                    }
+                    0 if self.prev_sc == 2 => {
+                        let msg = match self.bag_pick("vsc_ending_alert", 2) {
+                            0 => "VSC ending! Keep the delta positive until the panel goes green, then full send!".into(),
+                            _ => "Virtual Safety Car ending shortly, get ready to pick up the throttle.".into(),
+                        };
+                        self.emit(out, "vsc_ending_alert", 1, msg, 10.0, now);
                     }
                     _ => {}
                 }
@@ -2077,7 +2560,12 @@ impl TelemetryEngine {
                 let d_name = self.player_call_name();
                 if me.best_overall_s1_ms > 0 && me.sector1_ms <= me.best_overall_s1_ms {
                     self.consecutive_purple_s1 = true;
-                    self.emit(out, "purple_s1_live", 3, format!("Purple sector one, {d_name}! Fastest overall through Sector 1!"), 35.0, now);
+                    let msg = match self.bag_pick("purple_s1", 3) {
+                        0 => format!("Purple sector one, {d_name}! Fastest overall through Sector 1!"),
+                        1 => format!("Fastest Sector 1 of the session, {d_name}! Keep it nailed together."),
+                        _ => "Lighting up the timing screens, purple Sector 1! Don't overdrive the rest of the lap.".into(),
+                    };
+                    self.emit(out, "purple_s1_live", 2, msg, 35.0, now);
                 } else {
                     self.consecutive_purple_s1 = false;
                     let ref_s1 = if me.best_lap_s1_ms > 0 { me.best_lap_s1_ms } else { me.best_overall_s1_ms };
@@ -2095,10 +2583,12 @@ impl TelemetryEngine {
                 if me.best_overall_s2_ms > 0 && me.sector2_ms <= me.best_overall_s2_ms {
                     let msg = if self.consecutive_purple_s1 {
                         format!("Another purple in sector two! Mega, {d_name}, keep it hooked up!")
-                    } else {
+                    } else if self.bag_pick("purple_s2", 2) == 0 {
                         format!("Purple sector two, {d_name}! Keep it hooked up through the final sector!")
+                    } else {
+                        "Purple in Sector 2! You're on a flyer, bring it home through the final corners!".into()
                     };
-                    self.emit(out, "purple_s2_live", 3, msg, 35.0, now);
+                    self.emit(out, "purple_s2_live", 2, msg, 35.0, now);
                 } else if !self.state.is_race_session && computed_delta.is_some_and(|d| d <= -0.35) {
                     let tenths = (computed_delta.unwrap().abs() * 10.0).max(1.0);
                     self.emit(out, "quali_green_delta", 3, format!("Strong lap {d_name}, {tenths:.0} tenths up on your personal best into Sector 3!"), 40.0, now);
@@ -2175,11 +2665,29 @@ impl TelemetryEngine {
                     let nm = self.driver_name_for(idx, pos);
                     let gap_p = self.cars[i].gap_to_player_sec;
                     if pos + 1 == self.state.position {
-                        self.emit(out, "rival_pitted_overcut", 2, format!("Push now! {nm} ahead in P{pos} has boxed, critical in-lap for the overcut."), 25.0, now);
+                        let drv = self.player_call_name();
+                        let msg = match self.bag_pick("overcut_push", 3) {
+                            0 => format!("Push now! {nm} ahead in P{pos} has boxed, critical in-lap for the overcut."),
+                            1 => format!("{nm} just boxed! It's Hammer Time, {drv}, push every single tenth to make the overcut work!"),
+                            _ => format!("Opposite to {nm}, stay out and push! Give me qualifying pace right now."),
+                        };
+                        self.emit(out, "rival_pitted_overcut", 2, msg, 25.0, now);
                     } else if pos == self.state.position + 1 && gap_p.is_some_and(|g| (0.0..=4.0).contains(&g)) {
                         self.emit(out, "rival_undercut_threat", 1, format!("Undercut threat! {nm} behind in P{pos} has boxed, push hard this lap to cover."), 25.0, now);
                     } else if self.cars[i].is_teammate {
-                        self.emit(out, &format!("pit_team_{idx}"), 3, format!("Team update: {nm} in P{pos} has entered the pit lane."), 35.0, now);
+                        if self.state.est_tyre_laps_left.is_some_and(|l| l <= 2.5) {
+                            self.emit_paced(
+                                out,
+                                "double_stack_warning",
+                                2,
+                                "Heads up, we might have to double-stack with your teammate. Give a three-second gap into the final sector if you can.".into(),
+                                45.0,
+                                3.5,
+                                now,
+                            );
+                        } else {
+                            self.emit(out, &format!("pit_team_{idx}"), 3, format!("Team update: {nm} in P{pos} has entered the pit lane."), 35.0, now);
+                        }
                     } else if cars_in_pit_codes.len() >= 2 && ahead_pitting_count >= 2 {
                         let drv = self.player_call_name();
                         let list = cars_in_pit_codes.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
@@ -2555,24 +3063,72 @@ impl TelemetryEngine {
             && self.state.pit_status == 0
             && self.state.safety_car == "Normal"
         {
-            self.emit(
-                out,
-                "race_start_push",
-                2,
-                format!("Lights out, {drv}! Keep it clean into Turn 1. Survive first, watch cold tyres and brakes."),
-                1200.0,
-                now,
-            );
+            let msg = match self.bag_pick("race_start_push", 4) {
+                0 => format!("And we are racing, {drv}! Watch the cold brakes into Turn 1, keep your nose clean."),
+                1 => "Go, go, go! Clean line into the first corner, don't get squeezed on the inside.".into(),
+                2 => format!("Away we go, {drv}! Survive Lap 1, you can't win the race at Turn 1."),
+                _ => "Lights out! Eyes wide open, watch for late lunges on the inside.".into(),
+            };
+            self.emit(out, "race_start_push", 2, msg, 1200.0, now);
         }
 
-        // Overtake & Position events with authentic F1 appreciation
+        // Wrong way / Stationary on track / Rejoin traffic (Category H)
+        if self.state.pit_status == 0 && self.state.current_lap >= 1 && tl > 500.0 {
+            let d_diff = self.prev_player_lap_dist - me.lap_distance;
+            if self.prev_player_lap_dist > 20.0 && me.lap_distance > 20.0 && self.state.speed_kmh >= 18 && d_diff > 8.0 && d_diff < tl * 0.45 && features.track_hazards {
+                let since = *self.wrong_way_since.get_or_insert(now);
+                if now - since >= 0.45 {
+                    let msg = match self.bag_pick("wrong_way_warn", 2) {
+                        0 => "Wrong way! Turn the car around safely, watch for oncoming cars!".into(),
+                        _ => format!("Facing the wrong way, {drv}. Wait for a clear gap and spin it back round."),
+                    };
+                    self.emit(out, "wrong_way_warn", 0, msg, 15.0, now);
+                }
+            } else {
+                self.wrong_way_since = None;
+            }
+            self.prev_player_lap_dist = me.lap_distance;
+
+            if self.state.speed_kmh <= 8 && me.lap_distance >= 120.0 && matches!(me.driver_status, 1 | 4) && self.state.safety_car == "Normal" && features.track_hazards {
+                let since = *self.stationary_since.get_or_insert(now);
+                if now - since >= 2.2 {
+                    let msg = match self.bag_pick("car_stationary_track", 2) {
+                        0 => format!("You're stopped on track, {drv}. Watch incoming traffic and get moving as soon as it's safe."),
+                        _ => "Keep the car predictable, traffic approaching fast behind you.".into(),
+                    };
+                    self.emit(out, "car_stationary_track", 1, msg, 18.0, now);
+                }
+            } else {
+                self.stationary_since = None;
+            }
+
+            if self.state.off_track || (self.state.speed_kmh < 45 && me.lap_distance >= 120.0) {
+                self.was_off_or_slow_rejoin = true;
+                if self.state.gap_behind_sec.is_some_and(|g| g <= 2.5) && self.state.rival_behind_name != "-" && features.track_hazards {
+                    self.emit_paced(
+                        out,
+                        "rejoin_traffic_hold",
+                        1,
+                        format!("Hold on the rejoin, {} coming through at full speed. Let him pass first.", self.state.rival_behind_name),
+                        12.0,
+                        3.0,
+                        now,
+                    );
+                }
+            } else if self.was_off_or_slow_rejoin && self.state.speed_kmh >= 65 && self.state.gap_behind_sec.is_none_or(|g| g > 3.5) {
+                self.was_off_or_slow_rejoin = false;
+                if features.track_hazards {
+                    self.emit_paced(out, "rejoin_traffic_clear", 2, "Clear behind now, safe to rejoin the racing line.".into(), 12.0, 3.0, now);
+                }
+            }
+        }
+
+        // Overtake & Position events with authentic F1 appreciation (Shuffle-Bag, all personal with {drv})
         if self.state.is_race_session && self.state.position > 0 && self.prev_pos > 0 && self.state.pit_status == 0 && self.prev_pit_status == 0 {
             if self.state.position < self.prev_pos {
                 let pitted = self.prev_ahead_idx.is_some_and(|i| pkt.lap_data[i as usize].pit_status > 0);
                 let pos_now = self.state.position;
-                let who = &self.prev_ahead_name;
-                let seq = self.appreciation_seq;
-                self.appreciation_seq = self.appreciation_seq.wrapping_add(1);
+                let who = self.prev_ahead_name.clone();
                 let msg = if pitted {
                     format!("{who} boxed, up to P{pos_now}. Clean pace, {drv}, push in this free air!")
                 } else if pos_now == 1 {
@@ -2582,16 +3138,26 @@ impl TelemetryEngine {
                 } else if pos_now <= 10 && self.prev_pos > 10 {
                     format!("Lovely move on {who}, {drv}! P{pos_now}, into the points now, keep pushing!")
                 } else {
-                    match seq % 3 {
-                        0 => format!("Lovely move, {drv}! P{pos_now}, super clean pass on {who}."),
-                        1 => format!("Mega overtake on {who}, {drv}! Up to P{pos_now}, keep this momentum."),
-                        _ => format!("Yes {drv}! Brilliant move on {who} for P{pos_now}, stay sharp!"),
+                    match self.bag_pick("overtake_done", 6) {
+                        0 => format!("Smooth operator, {drv}! Up to P{pos_now}, lovely stuff!"),
+                        1 => format!("Sent it down the inside and made it stick, {drv}! P{pos_now} now, break his tow."),
+                        2 => format!("Clinical move on {who}, {drv}. Now get your head down and pull away."),
+                        3 => format!("That's how you do it, {drv}! Past {who} into P{pos_now}, great braking."),
+                        4 => format!("Mega lunge, {drv}! P{pos_now} is yours, now defend the next DRS zone."),
+                        _ => format!("Text-book overtake on {who}, {drv}. Clean and decisive, keep that momentum rolling."),
                     }
                 };
                 self.emit(out, if pitted { "pos_pit_gain" } else { "overtake_done" }, 2, msg, 12.0, now);
             } else if self.state.position > self.prev_pos {
                 let who = ahead_idx.map(|i| self.cars[i].name.clone()).unwrap_or_else(|| "rival".into());
-                self.emit(out, "overtaken", 2, format!("Unlucky, {drv}. Lost the place to {who}. Stay close, we'll get him back with DRS."), 12.0, now);
+                let sec = self.state.sector.clamp(1, 3);
+                let msg = match self.bag_pick("overtaken", 4) {
+                    0 => format!("Lost the spot to {who}, {drv}. Don't overdrive, stay in his DRS and plan the counter."),
+                    1 => format!("{who} got through. Keep it calm, save a bit of battery and strike back."),
+                    2 => format!("He had the run on you there, {drv}. Sit in the slipstream and make him burn his tyres."),
+                    _ => format!("No worries on {who}, stick with him. Our pace is stronger in Sector {sec}."),
+                };
+                self.emit(out, "overtaken", 2, msg, 12.0, now);
             }
         }
         if self.state.position > 0 {
@@ -2610,10 +3176,18 @@ impl TelemetryEngine {
             let had_wing = self.player_pit_enter_wing_dmg >= 15;
             self.player_pit_enter_wing_dmg = 0;
             let gap_note = self.state.gap_ahead_sec.map(|g| format!(" Car ahead at {g:.1} seconds.")).unwrap_or_default();
+            let rival = if self.state.rival_ahead_name != "-" { self.state.rival_ahead_name.clone() } else { "the car ahead".into() };
             let msg = if stop_dur.is_some_and(|d| d > 27.5) && !had_wing {
-                format!("Slow stop, sorry mate. You're out in P{} on {tyre} tyres, bring them in gently, we'll get it back.{gap_note}", self.state.position)
+                match self.bag_pick("pit_exit_slow", 2) {
+                    0 => format!("Sorry about the slow stop, {drv}, sticky wheel nut. Head down, we'll make it back on track.{gap_note}"),
+                    _ => format!("Bit of a delay in the box, apologies mate. Fresh {tyre}s on, let's recover the time.{gap_note}"),
+                }
             } else {
-                format!("Good stop, {drv}! Clean release in P{} on {tyre} tyres, watch the pit exit line and bring them in gently.{gap_note}", self.state.position)
+                match self.bag_pick("pit_exit_fast", 3) {
+                    0 => format!("Lightning stop from the boys! Out in P{} on fresh {tyre}s, remember cold tyres for two corners.{gap_note}", self.state.position),
+                    1 => format!("Mega pit stop, {drv}! P{} on {tyre}s, push out of the pit exit, {rival} is close!", self.state.position),
+                    _ => format!("Clean release, P{}. Build temp into the fronts smoothly, then unleash the pace.{gap_note}", self.state.position),
+                }
             };
             self.emit(out, "pit_exit_player", 2, msg, 15.0, now);
         }
@@ -2751,25 +3325,147 @@ impl TelemetryEngine {
             }
         }
 
-        if self.state.lap_invalid && !self.prev_invalid && !self.state.is_race_session {
-            self.emit(out, "lap_invalid", 2, format!("Lap time deleted for track limits, {drv}. Reset and go again."), 8.0, now);
+        if self.state.lap_invalid && !self.prev_invalid {
+            if !self.state.is_race_session {
+                self.emit(out, "lap_invalid", 2, format!("Lap time deleted for track limits, {drv}. Reset and go again."), 8.0, now);
+            } else {
+                self.track_limits_warnings = self.track_limits_warnings.saturating_add(1);
+                if self.track_limits_warnings == 2 && features.track_hazards {
+                    let msg = match self.bag_pick("black_and_white_flag", 3) {
+                        0 => format!("Black and white flag for track limits, {drv}. One more and it's a three-second penalty, keep it inside the white lines."),
+                        1 => "Final warning on track limits, mate. Give yourself a bit more margin on the exits.".into(),
+                        _ => format!("Track limits strike two, {drv}. No more freebies, keep all four wheels clean."),
+                    };
+                    self.emit(out, "black_and_white_flag", 1, msg, 45.0, now);
+                } else if features.position_race_updates {
+                    let msg = match self.bag_pick("calm_after_mistake", 3) {
+                        0 => format!("Forget that corner, {drv}. Reset, eyes forward, plenty of laps left."),
+                        1 => "Small mistake, no drama. Shake it off and hit your marks next lap.".into(),
+                        _ => "Lost a few tenths there, no panic. Keep your head in the game.".into(),
+                    };
+                    self.emit_paced(out, "calm_after_mistake", 3, msg, 60.0, 4.0, now);
+                }
+            }
         }
         self.prev_invalid = self.state.lap_invalid;
 
         let mut personal_best_just_fired = false;
         if self.state.best_lap_time > 0.0 && (self.prev_best_lap == 0.0 || self.state.best_lap_time < self.prev_best_lap - 0.01) {
             if self.prev_best_lap > 0.0 && self.state.current_lap >= 2 {
-                let seq = self.appreciation_seq;
-                self.appreciation_seq = self.appreciation_seq.wrapping_add(1);
-                let msg = match seq % 3 {
-                    0 => format!("Personal best at {}, {drv}! Nice and tidy.", self.state.best_lap_fmt),
-                    1 => format!("Mega lap, {drv}! {}, quickest you've gone all day!", self.state.best_lap_fmt),
-                    _ => format!("Awesome lap, {drv}! New personal best at {}, keep that rhythm.", self.state.best_lap_fmt),
+                let bf = self.state.best_lap_fmt.clone();
+                let msg = match self.bag_pick("personal_best", 4) {
+                    0 => format!("Personal best at {bf}, {drv}! Nice and tidy."),
+                    1 => format!("New personal best, {bf}! Finding time everywhere, {drv}."),
+                    2 => format!("That's a {bf}, personal best. Car looks planted!"),
+                    _ => format!("Quickest lap of your race so far at {bf}, mega pace!"),
                 };
                 self.emit(out, "personal_best", 3, msg, 15.0, now);
                 personal_best_just_fired = true;
             }
             self.prev_best_lap = self.state.best_lap_time;
+        }
+
+        // Category I & J: Advanced Race Strategy & Driving Coaching (Undercut, Fresh/Old Edge, Backmarker, DRS Missed, Dirty Air, Slipstream, ERS Straight)
+        if self.state.is_race_session && self.state.pit_status == 0 && self.state.current_lap >= 3 {
+            let laps_left = self.state.total_laps.saturating_sub(self.state.current_lap);
+            if let Some(gap_a) = self.state.gap_ahead_sec {
+                if let Some(ai) = ahead_idx {
+                    let rival = self.cars[ai].name.clone();
+                    let rival_age = self.cars[ai].tyre_age;
+                    let rival_comp = self.cars[ai].tyre_compound.clone();
+                    let rival_laps_behind = self.cars[ai].laps_behind_leader;
+                    let my_laps_behind = self.cars[p_idx as usize].laps_behind_leader;
+
+                    if (rival_laps_behind > my_laps_behind || self.cars[ai].fia_flag == "Blue") && gap_a <= 2.0 && features.track_hazards {
+                        let msg = match self.bag_pick("lap_traffic_backmarker", 2) {
+                            0 => format!("Backmarker ahead, {rival} is a lap down. He's got blue flags, pass him cleanly."),
+                            _ => format!("Coming up on lapped traffic, {rival} ahead. Don't lose time behind him, stay decisive."),
+                        };
+                        self.emit_paced(out, "lap_traffic_backmarker", 2, msg, 35.0, 3.5, now);
+                    } else if gap_a <= 1.8 && rival_age >= self.state.tyre_age_laps.saturating_add(8) && rival_comp != "-" && features.pit_strategy {
+                        let msg = match self.bag_pick("fresh_old_ahead", 2) {
+                            0 => format!("{rival} ahead is on {rival_age}-lap old {rival_comp}s. You've got a massive grip advantage, get it done."),
+                            _ => format!("You're on much fresher rubber than {rival}. Be patient, his rears are going to fade."),
+                        };
+                        self.emit_paced(out, "fresh_vs_old_tyre_edge", 2, msg, 70.0, 3.5, now);
+                    } else if gap_a <= 2.2 && self.state.tyre_age_laps >= 8 && self.cars[ai].pit_status == 0 && self.state.est_tyre_laps_left.is_some_and(|l| (1.5..=4.5).contains(&l)) && laps_left >= 5 && features.pit_strategy {
+                        let next_c = self.state.next_compound_advice.clone();
+                        let msg = match self.bag_pick("undercut_call", 3) {
+                            0 => format!("Undercut is on against {rival}! Box this lap, push hard on the in-lap, we'll jump him in the pits."),
+                            1 => format!("Let's pull the trigger on the undercut, {drv}. Box, box, give me everything into the pit entry."),
+                            _ => format!("Time to undercut {rival}. Box this lap for {next_c}s, make the entry count."),
+                        };
+                        self.emit_paced(out, "undercut_call", 2, msg, 95.0, 3.5, now);
+                    }
+                    if (1.01..=1.25).contains(&gap_a) && !self.state.drs_allowed && self.state.sector == 3 && features.position_race_updates {
+                        let msg = match self.bag_pick("drs_missed", 2) {
+                            0 => format!("Just missed DRS by a tenth, {drv}. Nail Sector 3 and you'll have him next lap."),
+                            _ => "Out of DRS range by a hair. Keep the pressure on, he's making small mistakes.".into(),
+                        };
+                        self.emit_paced(out, "drs_missed_detection", 3, msg, 65.0, 4.0, now);
+                    }
+                    if (0.4..=1.7).contains(&gap_a) && self.state.speed_kmh >= 270 && self.state.throttle_pct >= 95 && self.state.ers_percent >= 40.0 && features.position_race_updates {
+                        let msg = match self.bag_pick("slipstream_tow", 2) {
+                            0 => format!("Nice tow from {rival}, hold the slipstream as late as you can before pulling out."),
+                            _ => "Big slipstream down the straight, deploy Overtake now!".into(),
+                        };
+                        self.emit_paced(out, "slipstream_tow", 3, msg, 70.0, 4.0, now);
+                    }
+                    if self.dirty_air_laps >= 2 && gap_a <= 1.3 && self.state.tyres_inner_temp[2].max(self.state.tyres_inner_temp[3]) >= 98 && features.tyre_temp_wear {
+                        let msg = match self.bag_pick("dirty_air_warn", 2) {
+                            0 => format!("Front tyres are cooking in {rival}'s dirty air. Either pull the trigger now or drop back a second to cool them."),
+                            _ => format!("Heavy dirty air behind {rival}, {drv}. Move off-line on the straights to get some clean air into the brakes."),
+                        };
+                        self.emit_paced(out, "dirty_air_warn", 2, msg, 110.0, 3.5, now);
+                    }
+                }
+            }
+            if let Some(gap_b) = self.state.gap_behind_sec {
+                if let Some(bi) = behind_idx {
+                    let rival = self.cars[bi].name.clone();
+                    let rival_age = self.cars[bi].tyre_age;
+                    let rival_comp = self.cars[bi].tyre_compound.clone();
+                    if gap_b <= 2.4 && rival_age <= 2 && self.state.tyre_age_laps >= rival_age.saturating_add(8) && rival_comp != "-" && features.pit_strategy {
+                        self.emit_paced(
+                            out,
+                            "fresh_behind_threat",
+                            2,
+                            format!("Watch behind, {rival} is on brand new {rival_comp}s, he's going to come at you fast."),
+                            70.0,
+                            3.5,
+                            now,
+                        );
+                    }
+                }
+                if gap_b >= 23.5 && self.state.current_lap >= 6 && laps_left >= 4 && self.state.pit_stops >= 1 && features.pit_strategy {
+                    let rival = if self.state.rival_behind_name != "-" { self.state.rival_behind_name.clone() } else { "the car behind".into() };
+                    let msg = match self.bag_pick("free_stop", 2) {
+                        0 => format!("Gap behind is {gap_b:.1} seconds, we have a free pit stop window! Box for Softs if you want to hunt the fastest lap."),
+                        _ => format!("Free stop in hand over {rival}, {drv}. Keep it clean, we've got full strategic freedom."),
+                    };
+                    self.emit_paced(out, "free_stop_available", 2, msg, 140.0, 4.0, now);
+                }
+            }
+            if !self.no_more_stops_called && self.state.pit_stops >= 1 && laps_left >= 4 && self.state.est_tyre_laps_left.is_some_and(|l| l >= laps_left as f32 + 1.5) && features.pit_strategy {
+                self.no_more_stops_called = true;
+                let tyre = if self.state.tyre_compound != "-" { self.state.tyre_compound.clone() } else { "current".into() };
+                let msg = match self.bag_pick("no_more_stops", 2) {
+                    0 => format!("Last stint of the race, {drv}. Going to the chequered flag on these {tyre}s, pace yourself."),
+                    _ => "No more stops from here. Look after these tyres and bring it home.".into(),
+                };
+                self.emit_paced(out, "no_more_stops", 2, msg, 240.0, 3.5, now);
+            }
+            if self.state.safety_car != "Normal" && self.state.max_tyre_wear >= 32.0 && tl > 500.0 && self.state.lap_distance_m >= tl * 0.80 && features.pit_strategy {
+                self.emit_paced(out, "late_pit_call", 1, "In, in, in, in, in! Box now, box now!".into(), 30.0, 2.5, now);
+            }
+            if now - self.last_any_emit_at >= 135.0 && self.state.safety_car == "Normal" && self.state.fia_flag == "None" && self.state.max_tyre_wear < 55.0 && features.position_race_updates {
+                let msg = match self.bag_pick("check_in_quiet", 3) {
+                    0 => format!("All systems looking healthy, {drv}. Nice rhythm, just keep hitting your apexes."),
+                    1 => format!("Quiet out there, {drv}, which is exactly how we like it. Gaps are stable, keep ticking off the laps."),
+                    _ => format!("Car telemetry is spot on, {drv}. Smooth inputs, you're managing this stint brilliantly."),
+                };
+                self.emit_paced(out, "check_in_quiet", 3, msg, 150.0, 4.0, now);
+            }
         }
 
         if self.state.penalties_sec > self.prev_penalties {
@@ -2803,6 +3499,57 @@ impl TelemetryEngine {
                 }
             }
             self.recompute_strategy();
+            self.record_completed_lap_programme(is_new, completed_lap_num, me.last_lap_time);
+            // Dirty air lap counter + Tyre cliff + Plan B + Late-race focus + Track rubbering in
+            if is_new && self.state.is_race_session && self.state.pit_status == 0 {
+                if self.state.gap_ahead_sec.is_some_and(|g| g <= 1.3) {
+                    if self.dirty_air_last_lap != completed_lap_num {
+                        self.dirty_air_last_lap = completed_lap_num;
+                        self.dirty_air_laps = self.dirty_air_laps.saturating_add(1);
+                    }
+                } else {
+                    self.dirty_air_laps = 0;
+                }
+                if self.state.max_tyre_wear >= 60.0 && self.last_stint_lap_time > 20.0 && me.last_lap_time >= self.last_stint_lap_time + 0.65 && features.tyre_temp_wear {
+                    let tenths = ((me.last_lap_time - self.last_stint_lap_time) * 10.0).round() as i32;
+                    let tyre = if self.state.tyre_compound != "-" { self.state.tyre_compound.clone() } else { "current".into() };
+                    let msg = match self.bag_pick("tyre_cliff", 2) {
+                        0 => format!("Pace is dropping off the cliff now, {drv}. Losing {tenths} tenths a lap, we need to box soon."),
+                        _ => format!("Those {tyre}s have hit the cliff. Manage the rears until we pull you in."),
+                    };
+                    self.emit_paced(out, "tyre_cliff_warning", 1, msg, 75.0, 3.0, now);
+                }
+                if me.last_lap_time > 20.0 && (self.last_stint_lap_time <= 0.0 || me.last_lap_time < self.last_stint_lap_time) {
+                    self.last_stint_lap_time = me.last_lap_time;
+                }
+                let rem_laps = self.state.total_laps.saturating_sub(self.state.current_lap);
+                if !self.plan_b_called_stint && self.state.current_lap >= 5 && rem_laps >= 6 && self.state.est_tyre_laps_left.is_some_and(|l| l + 3.5 < rem_laps as f32) && features.pit_strategy {
+                    self.plan_b_called_stint = true;
+                    let ext = 3u8;
+                    let msg = match self.bag_pick("plan_b_switch", 3) {
+                        0 => format!("We're switching to Plan B, {drv}. Confirm Plan B, extending this stint by {ext} laps."),
+                        1 => "Tyre deg is higher than predicted, moving to Plan C. Standby for pit window update.".into(),
+                        _ => "What do you think about Plan B? Fronts holding up okay to go longer?".into(),
+                    };
+                    self.emit_paced(out, "plan_b_switch", 2, msg, 180.0, 3.5, now);
+                }
+                if self.state.total_laps >= 14 && rem_laps == 10 && features.position_race_updates {
+                    let msg = match self.bag_pick("stay_focused_late", 2) {
+                        0 => format!("Ten laps to go, {drv}. Don't switch off now, keep the concentration razor sharp."),
+                        _ => "Closing stages now, mate. No silly risks, just clean laps to the flag.".into(),
+                    };
+                    self.emit_paced(out, "stay_focused_late_race", 3, msg, 120.0, 4.0, now);
+                }
+            }
+            if is_new && self.raw_weather <= 1 && self.state.current_lap >= 6 && me.best_overall_s1_ms > 0 && me.best_overall_s2_ms > 0 {
+                let best_sum = (me.best_overall_s1_ms as u32) + (me.best_overall_s2_ms as u32);
+                if self.prev_overall_best_ms > 0 && best_sum + 350 < self.prev_overall_best_ms && features.position_race_updates {
+                    self.emit_paced(out, "track_rubbering_in", 3, "Track is rubbering in nicely, grip is coming to you every lap.".into(), 180.0, 4.0, now);
+                }
+                if self.prev_overall_best_ms == 0 || best_sum < self.prev_overall_best_ms {
+                    self.prev_overall_best_ms = best_sum;
+                }
+            }
             self.consecutive_purple_s1 = false;
             if is_new && self.state.is_race_session && !self.prev_player_lap_invalid && self.state.pit_status == 0 && completed_lap_num >= 2 {
                 self.clean_lap_streak = self.clean_lap_streak.saturating_add(1);
@@ -2925,6 +3672,11 @@ impl TelemetryEngine {
 
     fn handle_car_setup(&mut self, pkt: PacketCarSetupData, p_idx: u8) {
         let Some(cs) = pkt.car_setups.get(p_idx as usize) else { return };
+        let key = (cs.front_wing, cs.rear_wing);
+        if self.aero_setup_key.is_some_and(|prev| prev != key) {
+            self.reset_aero_accumulators();
+        }
+        self.aero_setup_key = Some(key);
         self.state.car_setup = CarSetupSnapshot {
             has_setup: true,
             front_wing: cs.front_wing,
@@ -2946,6 +3698,7 @@ impl TelemetryEngine {
             ballast: cs.ballast,
             fuel_load_kg: (cs.fuel_load * 10.0).round() / 10.0,
         };
+        self.recompute_aero_verdict();
     }
 
     fn handle_car_telemetry(
@@ -2997,16 +3750,29 @@ impl TelemetryEngine {
             surface_type_name(t.surface_type[3]).into(),
         ];
         self.state.engine_temp_c = t.engine_temperature;
+        let cur_peak_in = *self.state.tyres_inner_temp.iter().max().unwrap_or(&0);
+        if cur_peak_in > self.stint_peak_inner_c {
+            self.stint_peak_inner_c = cur_peak_in;
+        }
 
         if self.state.pit_status == 1 && !self.state.pit_limiter_active && self.state.speed_kmh > (self.pit_speed_limit as u16) + 3 {
             self.emit(
                 out,
                 "pit_speeding_warn",
-                1,
+                0,
                 format!("Slow down! Exceeding pit lane speed limit, get on the limiter at {} kilometres per hour!", self.pit_speed_limit),
                 6.0,
                 now,
             );
+        }
+        if self.chequered_flag_seen && self.state.pit_status == 0 && (30..=145).contains(&self.state.speed_kmh) && features.position_race_updates {
+            let drv = self.player_call_name();
+            let msg = match self.bag_pick("cooldown_lap_radio", 3) {
+                0 => format!("Mode slow, {drv}. Pick up plenty of rubber off-line and bring her back to the pit lane."),
+                1 => "Switch to fail-safe, harvest everything, and wave to the crowd on the cooldown lap!".into(),
+                _ => format!("Great shift today, {drv}. Cool the brakes, pick up marbles, and park it at the board."),
+            };
+            self.emit_paced(out, "cooldown_lap_radio", 2, msg, 180.0, 3.5, now);
         }
 
         if features.tyre_temp_wear {
@@ -3026,11 +3792,16 @@ impl TelemetryEngine {
                 (90.0, 105u8)
             };
             if max_in >= tmax + 3 && self.state.speed_kmh > 60 {
+                let drv = self.player_call_name();
                 let rear_hot = self.state.tyres_inner_temp[0].max(self.state.tyres_inner_temp[1]) >= tmax + 3;
-                let msg = if rear_hot {
-                    format!("Rears are overheating at {max_in} degrees, manage traction on exits.")
-                } else {
-                    format!("Core tyre temperatures reaching {max_in} degrees, manage them through high-speed corners.")
+                let msg = match self.bag_pick("tyre_hot", 3) {
+                    0 => if rear_hot {
+                        format!("Rears are getting spicy at {max_in} degrees, {drv}. Smooth out the throttle exits.")
+                    } else {
+                        format!("Core tyre temperatures reaching {max_in} degrees, manage them through high-speed corners.")
+                    },
+                    1 => format!("Surface temps spiking to {max_in} degrees. Give the tyres half a lap to breathe."),
+                    _ => format!("Tyres are overheating, {drv}. Less sliding through the fast sweepers."),
                 };
                 self.emit(out, "tyre_hot", 2, msg, 60.0, now);
             } else if avg_in > 0.0 && avg_in < tmin - 12.0 && self.state.speed_kmh > 110 && self.state.tyre_age_laps <= 2 {
@@ -3053,6 +3824,20 @@ impl TelemetryEngine {
                     3,
                     format!("Thermal spike on the {hot_lbl} at {hot_t} degrees, ease steering load on that side."),
                     70.0,
+                    now,
+                );
+            }
+            let max_psi = self.state.tyres_pressure.into_iter().fold(0.0_f32, f32::max);
+            if self.state.speed_kmh > 100 && max_psi >= 25.2 {
+                let names = ["rear left", "rear right", "front left", "front right"];
+                let idx = self.state.tyres_pressure.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(i, _)| i).unwrap_or(0);
+                self.emit_paced(
+                    out,
+                    "tyre_pressure_warning",
+                    2,
+                    format!("Tyre pressures climbing high on the {}, keep them out of the marbles and avoid sliding.", names[idx]),
+                    95.0,
+                    3.5,
                     now,
                 );
             }
@@ -3143,6 +3928,13 @@ impl TelemetryEngine {
             self.stint_wear_history.clear();
             self.state.wear_per_lap_pct = 0.0;
             self.state.est_tyre_laps_left = None;
+            self.wheel_wear_deltas.clear();
+            self.prev_lap_start_wear = None;
+            self.stint_peak_inner_c = 0;
+            self.plan_b_called_stint = false;
+            self.last_stint_lap_time = 0.0;
+            self.state.programme.stint = StintOptSnapshot::default();
+            self.programme_ver = self.programme_ver.wrapping_add(1);
         }
         self.state.tyres_wear = [
             c.tyres_wear[0] as f32,
@@ -3184,7 +3976,15 @@ impl TelemetryEngine {
         self.state.rear_wing_dmg = c.rear_wing_damage;
         self.state.engine_dmg = c.engine_damage;
         self.state.gearbox_dmg = c.gear_box_damage;
+        if self.prev_lap_start_fuel.is_none() && self.state.fuel_in_tank_kg > 0.1 {
+            self.prev_lap_start_fuel = Some(self.state.fuel_in_tank_kg);
+        }
+        if self.prev_lap_start_wear.is_none() && self.state.pit_status == 0 {
+            self.prev_lap_start_wear = Some(self.state.tyres_wear);
+        }
         self.recompute_strategy();
+        self.recompute_programme_metrics();
+        self.recompute_aero_verdict();
 
         if features.damage_alerts {
             if self.state.drs_fault && !self.prev_drs_fault {
@@ -3195,19 +3995,24 @@ impl TelemetryEngine {
             if self.state.puncture_detected && !self.prev_puncture {
                 let w_names = ["rear left", "rear right", "front left", "front right"];
                 let w_idx = c.tyres_damage.iter().enumerate().max_by_key(|&(_, d)| d).map(|(i, _)| i).unwrap_or(0);
-                self.emit(out, "tyre_puncture", 1, format!("Puncture on the {}! Keep it safe and box this lap!", w_names[w_idx]), 20.0, now);
+                self.emit(out, "tyre_puncture", 0, format!("Puncture on the {}! Keep it safe and box this lap!", w_names[w_idx]), 20.0, now);
             }
             self.prev_puncture = self.state.puncture_detected;
 
             let wing_max = c.front_left_wing_damage.max(c.front_right_wing_damage);
             if wing_max >= self.prev_wing_dmg.saturating_add(3) && wing_max >= 3 {
                 let side = if c.front_left_wing_damage >= c.front_right_wing_damage { "left" } else { "right" };
+                let drv = self.player_call_name();
                 if wing_max >= 35 {
                     self.emit(out, "wing_dmg_crit", 1, format!("Heavy {side} front wing damage at {wing_max} percent! Box this lap for a nose change."), 25.0, now);
                 } else if wing_max >= 12 {
                     self.emit(out, "wing_dmg_light", 2, format!("Minor {side} front wing damage at {wing_max} percent, stay out for now."), 30.0, now);
                 } else {
-                    self.emit(out, "wing_dmg_chip", 3, format!("Small {side} front wing chip at {wing_max} percent, monitor front end balance."), 40.0, now);
+                    let msg = match self.bag_pick("wall_scrape", 2) {
+                        0 => format!("Bit close to the barrier there, {drv}. Checking aero and front wing sensors now."),
+                        _ => "Brush with the wall, mate. Feel any vibration on the steering?".into(),
+                    };
+                    self.emit(out, "wing_dmg_chip", 2, msg, 40.0, now);
                 }
             }
             self.prev_wing_dmg = wing_max;
@@ -3225,10 +4030,16 @@ impl TelemetryEngine {
         }
 
         if features.tyre_temp_wear {
-            if self.state.max_tyre_wear >= 72.0 && self.state.pit_status == 0 && !self.state.puncture_detected {
-                self.emit(out, "tyre_crit", 1, format!("Tyre wear critical at {:.0} percent! Box immediately before failure.", self.state.max_tyre_wear), 50.0, now);
-            } else if self.state.max_tyre_wear >= 58.0 && self.state.pit_status == 0 {
-                self.emit(out, "tyre_warn", 2, format!("Tyres reaching {:.0} percent wear, pit window coming up.", self.state.max_tyre_wear), 90.0, now);
+            let drv = self.player_call_name();
+            let w_pct = self.state.max_tyre_wear;
+            if w_pct >= 70.0 && self.state.pit_status == 0 && !self.state.puncture_detected {
+                self.emit(out, "tyre_crit", 1, format!("Rubber's nearly gone at {w_pct:.0} percent, {drv}! Don't risk a blowout, box this lap."), 50.0, now);
+            } else if w_pct >= 58.0 && self.state.pit_status == 0 {
+                let msg = match self.bag_pick("tyre_warn", 2) {
+                    0 => format!("Wear is hitting {w_pct:.0} percent now. Start thinking about how much life is left in them."),
+                    _ => format!("Tyres reaching {w_pct:.0} percent wear, pit window coming up."),
+                };
+                self.emit(out, "tyre_warn", 2, msg, 90.0, now);
             }
             let w = self.state.tyres_wear;
             let fw_diff = (w[2] - w[3]).abs();
@@ -3245,10 +4056,14 @@ impl TelemetryEngine {
             }
 
             let is_wet_rubber = self.state.tyre_compound.contains("Inter") || self.state.tyre_compound.contains("Wet");
-            if is_wet_rubber && self.raw_weather <= 1 && self.avg_tyre_inner_c >= 90.0 && self.state.pit_status == 0 {
+            if is_wet_rubber && self.raw_weather <= 1 && self.avg_tyre_inner_c >= 88.0 && self.state.pit_status == 0 {
                 let since = *self.dry_wet_tyre_since.get_or_insert(now);
                 if now - since >= 8.0 {
-                    self.emit(out, "track_drying_crossover", 2, format!("Track is drying out and wet tyres are overheating at {:.0} degrees, prepare to box for slicks!", self.avg_tyre_inner_c), 75.0, now);
+                    let msg = match self.bag_pick("dry_line_forming", 2) {
+                        0 => "Dry line is appearing, keep those Intermediates cool by dipping onto the wet patches on the straights.".into(),
+                        _ => "Inters are getting hot on the dry line, hunt for damp asphalt on the straights until we switch to slicks.".into(),
+                    };
+                    self.emit(out, "track_drying_crossover", 2, msg, 75.0, now);
                 }
             } else {
                 self.dry_wet_tyre_since = None;
@@ -3256,16 +4071,16 @@ impl TelemetryEngine {
         }
 
         if features.pit_strategy && self.state.is_race_session && self.state.pit_status == 0 && self.state.total_laps > 0 {
+            let drv = self.player_call_name();
             let laps_left = self.state.total_laps.saturating_sub(self.state.current_lap);
             if laps_left > 2 && self.state.est_tyre_laps_left.is_some_and(|l| l <= 1.5) {
-                self.emit(
-                    out,
-                    "pit_window_open",
-                    2,
-                    format!("Box this lap, box this lap! Pit window open for {} tyres, {}.", self.state.next_compound_advice, self.state.pit_rejoin_advice),
-                    60.0,
-                    now,
-                );
+                let next_c = self.state.next_compound_advice.clone();
+                let msg = match self.bag_pick("box_call", 3) {
+                    0 => format!("Box, box, {drv}. Box this lap for {next_c}s. Confirm."),
+                    1 => format!("Pit this lap, pit this lap! Watch the pit entry speed, {next_c} tyres waiting for you."),
+                    _ => format!("Time to come in, {drv}. Box this lap, hit your marks in the pit box."),
+                };
+                self.emit(out, "pit_window_open", 1, msg, 60.0, now);
             } else if laps_left > 4 && self.state.current_lap >= 3 {
                 if let Some(est) = self.state.est_tyre_laps_left {
                     let target = (est.round() as u8).min(laps_left);
@@ -3285,21 +4100,49 @@ impl TelemetryEngine {
         }
 
         if features.fuel_ers_alerts && self.state.is_race_session && self.state.total_laps > 0 && self.state.current_lap >= 2 {
+            let drv = self.player_call_name();
+            let rem = self.state.fuel_remaining_laps.abs();
             if self.state.fuel_remaining_laps <= -1.2 {
-                self.emit(out, "fuel_crit", 1, format!("Critical fuel deficit, minus {:.1} laps! Heavy lift and coast, keep Lean mix on!", self.state.fuel_remaining_laps.abs()), 35.0, now);
+                let msg = match self.bag_pick("fuel_minus", 2) {
+                    0 => format!("Fuel target is minus {rem:.1} laps, {drv}. Drop to Lean on the straights and lift early."),
+                    _ => format!("We're tight on fuel, minus {rem:.1}. Need some serious lift and coast for a few laps."),
+                };
+                self.emit(out, "fuel_crit", 1, msg, 35.0, now);
             } else if self.state.fuel_remaining_laps < -0.5 {
-                self.emit(out, "fuel_low", 1, format!("Fuel is {:.1} laps negative! Switch to Lean and lift and coast.", self.state.fuel_remaining_laps.abs()), 45.0, now);
+                let msg = match self.bag_pick("lift_and_coast", 2) {
+                    0 => format!("We need about 50 metres of lift and coast into the heavy braking zones, {drv}."),
+                    _ => "Start lifting before the 100-metre board and coast it in. Saves fuel and cools the brakes.".into(),
+                };
+                self.emit(out, "fuel_low", 1, msg, 45.0, now);
             } else if self.state.current_lap >= 3 && self.state.fuel_remaining_laps >= 1.8 && self.state.fuel_mix == "Standard" {
-                self.emit(out, "fuel_rich_push", 3, format!("Fuel looking strong at plus {:.1} laps, switch to Rich mix when ready to push.", self.state.fuel_remaining_laps), 120.0, now);
+                let msg = match self.bag_pick("fuel_surplus", 2) {
+                    0 => format!("Plenty of fuel in the tank, plus {rem:.1} laps. Feel free to run Rich mix when attacking."),
+                    _ => format!("Fuel looking super healthy at plus {rem:.1}, turn it up when you need the punch."),
+                };
+                self.emit(out, "fuel_rich_push", 3, msg, 120.0, now);
             }
         }
 
         if features.fuel_ers_alerts && self.state.pit_status == 0 && self.state.speed_kmh >= 120 {
             let drv = self.player_call_name();
-            if self.state.ers_percent >= 92.0 && matches!(self.state.ers_mode.as_str(), "None" | "Medium") && self.state.speed_kmh >= 200 {
-                self.emit(out, "ers_full_deploy", 3, format!("Battery near full at {:.0} percent, {drv}. Use Overtake or Hotlap so you don't clip harvest!", self.state.ers_percent), 75.0, now);
+            if self.state.ers_percent >= 92.0 && matches!(self.state.ers_mode.as_str(), "None" | "Medium") && self.state.speed_kmh >= 245 && self.state.gap_ahead_sec.is_some_and(|g| g <= 1.8) {
+                let msg = match self.bag_pick("ers_straight", 2) {
+                    0 => "Battery's loaded, use Overtake down the main straight to close the gap.".into(),
+                    _ => format!("Dump the battery on this straight, {drv}, make it stick into Turn 1!"),
+                };
+                self.emit_paced(out, "ers_deploy_straight", 3, msg, 75.0, 4.0, now);
+            } else if self.state.ers_percent >= 92.0 && matches!(self.state.ers_mode.as_str(), "None" | "Medium") && self.state.speed_kmh >= 200 {
+                let msg = match self.bag_pick("ers_full", 2) {
+                    0 => format!("Battery's topped out at {:.0} percent, don't waste it, deploy Overtake!", self.state.ers_percent),
+                    _ => format!("Battery near full at {:.0} percent, {drv}. Use Overtake or Hotlap so you don't clip harvest!", self.state.ers_percent),
+                };
+                self.emit(out, "ers_full_deploy", 3, msg, 75.0, now);
             } else if self.state.ers_percent <= 12.0 && matches!(self.state.ers_mode.as_str(), "Hotlap" | "Overtake") && self.state.gap_ahead_sec.is_none_or(|g| g > 1.2) && self.state.gap_behind_sec.is_none_or(|g| g > 1.5) {
-                self.emit(out, "ers_low_recharge", 3, format!("Battery low at {:.0} percent, drop back to Medium deploy and harvest under braking.", self.state.ers_percent), 75.0, now);
+                let msg = match self.bag_pick("ers_low", 2) {
+                    0 => format!("ERS nearly dry at {:.0} percent. Drop to None or Medium for a lap to recharge.", self.state.ers_percent),
+                    _ => format!("Battery low at {:.0} percent, drop back to Medium deploy and harvest under braking.", self.state.ers_percent),
+                };
+                self.emit(out, "ers_low_recharge", 3, msg, 75.0, now);
             } else if self.state.ers_deployed_this_lap_mj >= 3.85 && self.state.sector < 3 {
                 self.emit(out, "ers_quota_spent", 3, "Approaching the 4 megajoule lap deploy limit, recharging until the start line.".into(), 90.0, now);
             }
@@ -3319,7 +4162,7 @@ impl TelemetryEngine {
                     };
                     self.emit(out, "flag_blue", 1, msg, 12.0, now);
                 }
-                4 => self.emit(out, "flag_red", 1, "Red flag! Session suspended, slow down and return to pit lane.".into(), 15.0, now),
+                4 => self.emit(out, "flag_red", 0, "Red flag! Session suspended, slow down and return to pit lane.".into(), 15.0, now),
                 _ => {}
             }
             self.prev_flag = c.vehicle_fia_flags;
@@ -3343,7 +4186,13 @@ impl TelemetryEngine {
             }
             ("LGOT", _) if features.position_race_updates => {
                 let drv = self.player_call_name();
-                self.emit(out, "race_start_push", 2, format!("Lights out and away we go, {drv}! Keep it clean into Turn 1, watch cold tyres and brakes."), 1200.0, now);
+                let msg = match self.bag_pick("race_start_push", 4) {
+                    0 => format!("And we are racing, {drv}! Watch the cold brakes into Turn 1, keep your nose clean."),
+                    1 => "Go, go, go! Clean line into the first corner, don't get squeezed on the inside.".into(),
+                    2 => format!("Away we go, {drv}! Survive Lap 1, you can't win the race at Turn 1."),
+                    _ => "Lights out! Eyes wide open, watch for late lunges on the inside.".into(),
+                };
+                self.emit(out, "race_start_push", 2, msg, 1200.0, now);
             }
             ("DRSE", _) => self.emit(out, "drse", 2, "DRS is now enabled.".into(), 20.0, now),
             ("DRSD", _) => self.emit(out, "drsd", 2, "DRS disabled by race control.".into(), 20.0, now),
@@ -3354,14 +4203,19 @@ impl TelemetryEngine {
                 self.state.fastest_lap_time = lap_time;
                 self.state.fastest_lap_fmt = fmt_lap_time(lap_time);
                 let drv = self.player_call_name();
+                let fl_fmt = self.state.fastest_lap_fmt.clone();
                 let msg = if vehicle_idx == p_idx {
                     if self.consecutive_purple_s1 && self.state.s2_status == "purple" {
-                        format!("Three purples! You're flying, mate! That's the fastest lap of anyone at {}, {drv}!", self.state.fastest_lap_fmt)
+                        format!("Three purples! You're flying, mate! That's the fastest lap of anyone at {fl_fmt}, {drv}!")
                     } else {
-                        format!("That's the fastest lap of anyone, {drv}! {}, mega drive!", self.state.fastest_lap_fmt)
+                        match self.bag_pick("ftlp_player", 3) {
+                            0 => format!("That's the fastest lap of anyone, {drv}! {fl_fmt}, mega drive!"),
+                            1 => format!("Purple across the board! {fl_fmt}, fastest lap of anyone in the race so far!"),
+                            _ => format!("Absolute rocket ship, {drv}! {fl_fmt} puts you top with the fastest lap of anyone!"),
+                        }
                     }
                 } else {
-                    format!("Fastest lap goes to {who}, {}.", self.state.fastest_lap_fmt)
+                    format!("Fastest lap goes to {who}, {fl_fmt}.")
                 };
                 self.emit(out, "ftlp", 3, msg, 20.0, now);
             }
@@ -3371,7 +4225,12 @@ impl TelemetryEngine {
                     c.result_status = "DNF".into();
                 }
                 if vehicle_idx == p_idx {
-                    self.emit(out, "rtmt", 1, format!("Retire the car, {}. Sorry, mate.", self.player_call_name()), 20.0, now);
+                    let drv = self.player_call_name();
+                    let msg = match self.bag_pick("dnf_player", 2) {
+                        0 => format!("Stop the car, {drv}, stop the car. Session's over, really sorry mate."),
+                        _ => format!("That's a retirement, {drv}. Gutted for you, we'll look at what went wrong."),
+                    };
+                    self.emit(out, "rtmt", 1, msg, 20.0, now);
                 } else {
                     self.emit(out, "rtmt", 2, format!("Track update, {who} has retired from the session."), 10.0, now);
                 }
@@ -3411,18 +4270,33 @@ impl TelemetryEngine {
             }
             ("TMPT", _) => self.emit(out, "tmpt", 2, "Your teammate is pitting this lap, stay out to avoid double-stacking.".into(), 20.0, now),
             ("CHQF", _) => {
+                self.chequered_flag_seen = true;
                 let drv = self.player_call_name();
                 let pos = self.state.position;
                 let grid = self.state.grid_position;
+                let trk = self.state.track_name.clone();
                 let big_recovery = grid > pos && (grid - pos) >= 4;
                 let msg = match pos {
-                    1 => format!("Get in there, {drv}! Race winner! Sensational drive from start to finish! Pickup, pickup, then park it in parc fermé."),
-                    2 | 3 if big_recovery => format!("P{pos}! Podium, {drv}! From P{grid} to P{pos}, what a recovery! Superb drive! Pickup, pickup, then park it in parc fermé."),
-                    2 | 3 => format!("P{pos}! Podium, {drv}! Superb drive today! Pickup, pickup, then park it in parc fermé."),
-                    4..=10 if big_recovery => format!("From P{grid} to P{pos}, {drv}! What a recovery, solid points today! Pickup, pickup, then park it in parc fermé."),
-                    4..=10 => format!("P{pos}, solid points today, {drv}. Good work! Pickup, pickup, then park it in parc fermé."),
-                    _ if big_recovery => format!("From P{grid} to P{pos}, {drv}. What a recovery fight out there! Bring it home to parc fermé."),
-                    _ => format!("Tough one today, {drv}, finished P{pos}. We'll learn from it. Bring it carefully to parc fermé."),
+                    1 => match self.bag_pick("chqf_win", 3) {
+                        0 => format!("YES! P1, {drv}! What a drive! Absolute masterclass from lights to flag!"),
+                        1 => format!("Chequered flag, P1! You've won at {trk}, {drv}! Unbelievable job today!"),
+                        _ => format!("Take a bow, {drv}! Race winner! Every single lap was perfection."),
+                    },
+                    2 | 3 if big_recovery => format!("P{pos}! Podium, {drv}! From P{grid} to P{pos}, what a recovery! Champagne time!"),
+                    2 | 3 => match self.bag_pick("chqf_pod", 2) {
+                        0 => format!("P{pos} at the flag! Champagne time, {drv}! Brilliant podium, the whole garage is cheering!"),
+                        _ => format!("Get in! P{pos} on the podium! Mega effort all race long, bring her home to parc ferme."),
+                    },
+                    4..=10 if big_recovery => format!("From P{grid} to P{pos}, {drv}! What a recovery, solid haul of points for the team!"),
+                    4..=10 => match self.bag_pick("chqf_pts", 2) {
+                        0 => format!("Solid P{pos} at the flag, {drv}. Great haul of points for the team, well managed."),
+                        _ => format!("Chequered flag, P{pos}. Tough race out there, really clean drive to bring points home."),
+                    },
+                    _ if big_recovery => format!("From P{grid} to P{pos}, {drv}. What a recovery fight out there! Bring it home cleanly."),
+                    _ => match self.bag_pick("chqf_out", 2) {
+                        0 => format!("P{pos} at the line, {drv}. Tough afternoon, we'll debrief the data and come back stronger."),
+                        _ => format!("That's the flag, P{pos}. Thanks for keeping it clean to the end, mate."),
+                    },
                 };
                 self.emit(out, "chqf", 1, msg, 30.0, now);
             }
@@ -3457,6 +4331,14 @@ impl TelemetryEngine {
                 )
             };
             self.emit(out, "session_briefing", 3, msg, 600.0, now);
+        }
+
+        if self.state.is_race_session && self.state.current_lap == 0 && self.state.speed_kmh == 0 && self.state.safety_car == "Normal" && self.state.position > 0 {
+            let msg = match self.bag_pick("grid_walk", 2) {
+                0 => "Cars forming up on the grid. Clutch bite point set, rev target ready, eyes on the red lights.".into(),
+                _ => format!("Final cars lining up at the back. Deep breath, {drv}, wait for the five red lights."),
+            };
+            self.emit_paced(out, "grid_walk_countdown", 2, msg, 180.0, 4.0, now);
         }
 
         if self.state.safety_car == "Formation Lap" && self.state.track_length_m > 500 && self.state.lap_distance_m >= (self.state.track_length_m as f32) * 0.55 {
@@ -3808,6 +4690,330 @@ impl TelemetryEngine {
             format!("ERS: {}", s.ers_advice),
             format!("Balance: {}", s.setup_balance_advice),
         ];
+    }
+
+    fn reset_aero_accumulators(&mut self) {
+        self.aero_hs_ema = 0.0;
+        self.aero_ls_ema = 0.0;
+        self.aero_hs_samples = 0;
+        self.aero_ls_samples = 0;
+        self.aero_straight_max = 0;
+        self.aero_drs_max = 0;
+        self.aero_bottoming_events = 0;
+        self.last_bottoming_at = 0.0;
+        self.state.programme.aero = AeroBalanceSnapshot::default();
+    }
+
+    fn recompute_aero_verdict(&mut self) {
+        let s = &mut self.state;
+        let hs = (self.aero_hs_ema * 10.0).round() / 10.0;
+        let ls = (self.aero_ls_ema * 10.0).round() / 10.0;
+        let wing_dmg = s
+            .front_left_wing_dmg
+            .max(s.front_right_wing_dmg)
+            .max(s.rear_wing_dmg);
+        let fw = s.car_setup.front_wing;
+        let rw = s.car_setup.rear_wing;
+        let has_setup = s.car_setup.has_setup;
+
+        let (verdict, wing_advice) = if wing_dmg >= 5 {
+            (
+                "Wing Damaged".to_string(),
+                format!("Aero reading paused ({wing_dmg}% wing damage): repair before adjusting wings"),
+            )
+        } else if self.aero_hs_samples < 12 && self.aero_ls_samples < 12 {
+            (
+                "Collecting Data".to_string(),
+                "Drive flying corners (HS >=165 km/h & LS <165 km/h) to evaluate wing balance".to_string(),
+            )
+        } else if self.aero_hs_samples >= 12 && hs <= -14.0 {
+            let adv = if has_setup {
+                if fw < 11 {
+                    format!("High-speed understeer: +1 Front Wing ({fw} -> {}) or -1 Rear Wing ({rw} -> {})", fw + 1, rw.saturating_sub(1).max(1))
+                } else {
+                    format!("High-speed understeer: Front Wing maxed ({fw}), try -1 Rear Wing ({rw} -> {})", rw.saturating_sub(1).max(1))
+                }
+            } else {
+                "High-speed understeer: increase Front Wing +1 or trim Rear Wing -1".to_string()
+            };
+            ("High-Speed Understeer".to_string(), adv)
+        } else if self.aero_hs_samples >= 12 && hs >= 14.0 {
+            let adv = if has_setup {
+                if rw < 11 {
+                    format!("High-speed oversteer: +1 Rear Wing ({rw} -> {}) or -1 Front Wing ({fw} -> {})", rw + 1, fw.saturating_sub(1).max(1))
+                } else {
+                    format!("High-speed oversteer: Rear Wing maxed ({rw}), try -1 Front Wing ({fw} -> {})", fw.saturating_sub(1).max(1))
+                }
+            } else {
+                "High-speed oversteer: increase Rear Wing +1 or trim Front Wing -1".to_string()
+            };
+            ("High-Speed Oversteer".to_string(), adv)
+        } else if self.aero_ls_samples >= 12 && ls <= -18.0 {
+            (
+                "Low-Speed Understeer".to_string(),
+                "High-speed aero balanced; for slow apexes +1 Front Wing, soften Front ARB, or lower Off-Diff".to_string(),
+            )
+        } else if self.aero_ls_samples >= 12 && ls >= 18.0 {
+            (
+                "Low-Speed Oversteer".to_string(),
+                "High-speed aero balanced; for slow exits soften Rear ARB or lower On-Throttle Diff".to_string(),
+            )
+        } else {
+            let adv = if has_setup {
+                format!(
+                    "FW {fw} / RW {rw} balanced. Trim -1/-1 if losing speed on straights, or +1/+1 for more corner load"
+                )
+            } else {
+                "Aero balance neutral across high-speed and medium corners".to_string()
+            };
+            ("Aero Balanced".to_string(), adv)
+        };
+
+        let bottom_note = if self.aero_bottoming_events >= 3 && wing_dmg < 5 {
+            format!(" | {}x bottoming spikes (raise ride height +1)", self.aero_bottoming_events)
+        } else {
+            String::new()
+        };
+
+        s.programme.aero = AeroBalanceSnapshot {
+            high_speed_samples: self.aero_hs_samples,
+            low_speed_samples: self.aero_ls_samples,
+            high_speed_balance: hs,
+            low_speed_balance: ls,
+            verdict,
+            wing_advice: format!("{wing_advice}{bottom_note}"),
+            straight_max_kmh: self.aero_straight_max,
+            drs_max_kmh: self.aero_drs_max,
+            bottoming_events: self.aero_bottoming_events,
+        };
+    }
+
+    fn record_completed_lap_programme(&mut self, is_new: bool, completed_lap_num: u8, last_lap_time: f32) {
+        if !is_new || last_lap_time <= 12.0 {
+            if self.state.fuel_in_tank_kg > 0.1 {
+                self.prev_lap_start_fuel = Some(self.state.fuel_in_tank_kg);
+            }
+            if self.state.pit_status == 0 {
+                self.prev_lap_start_wear = Some(self.state.tyres_wear);
+            }
+            return;
+        }
+
+        let mut lap_fuel_burn: Option<f32> = None;
+        if self.state.fuel_in_tank_kg > 0.0 {
+            if let Some(prev_f) = self.prev_lap_start_fuel {
+                let burned = prev_f - self.state.fuel_in_tank_kg;
+                if (0.05..=12.0).contains(&burned) {
+                    let b = (burned * 100.0).round() / 100.0;
+                    lap_fuel_burn = Some(b);
+                    self.fuel_lap_burns.push(b);
+                }
+            }
+            self.prev_lap_start_fuel = Some(self.state.fuel_in_tank_kg);
+        }
+
+        if let Some(prev_w) = self.prev_lap_start_wear {
+            let mut dw = [0.0_f32; 4];
+            let mut valid_delta = true;
+            for i in 0..4 {
+                let d = self.state.tyres_wear[i] - prev_w[i];
+                if !(0.0..=28.0).contains(&d) {
+                    valid_delta = false;
+                    break;
+                }
+                dw[i] = d;
+            }
+            if valid_delta && dw.iter().any(|&v| v > 0.05) {
+                self.wheel_wear_deltas.push(dw);
+            }
+        }
+        self.prev_lap_start_wear = Some(self.state.tyres_wear);
+
+        let peak_t = if self.stint_peak_inner_c > 0 {
+            self.stint_peak_inner_c
+        } else {
+            *self.state.tyres_inner_temp.iter().max().unwrap_or(&0)
+        };
+        self.stint_peak_inner_c = 0;
+
+        self.state.programme.stint.laps.push(StintLapPoint {
+            lap_num: completed_lap_num,
+            lap_time_sec: (last_lap_time * 1000.0).round() / 1000.0,
+            lap_time_fmt: fmt_lap_time(last_lap_time),
+            max_wear_pct: (self.state.max_tyre_wear * 10.0).round() / 10.0,
+            peak_inner_temp_c: peak_t,
+            fuel_burn_kg: lap_fuel_burn,
+            invalid: self.prev_player_lap_invalid,
+        });
+        while self.state.programme.stint.laps.len() > 20 {
+            self.state.programme.stint.laps.remove(0);
+        }
+        self.programme_ver = self.programme_ver.wrapping_add(1);
+        self.recompute_programme_metrics();
+    }
+
+    fn recompute_programme_metrics(&mut self) {
+        let s = &mut self.state;
+
+        // 1. Tyre Endurance
+        let mut wheel_rates = [0.0_f32; 4];
+        if !self.wheel_wear_deltas.is_empty() {
+            let n = self.wheel_wear_deltas.len() as f32;
+            for d in &self.wheel_wear_deltas {
+                for i in 0..4 {
+                    wheel_rates[i] += d[i];
+                }
+            }
+            for w in &mut wheel_rates {
+                *w = ((*w / n) * 100.0).round() / 100.0;
+            }
+        } else if s.tyre_age_laps >= 1 && s.max_tyre_wear > 0.5 {
+            let age = s.tyre_age_laps as f32;
+            for i in 0..4 {
+                wheel_rates[i] = ((s.tyres_wear[i] / age) * 100.0).round() / 100.0;
+            }
+        }
+        let rear_rate = (((wheel_rates[0] + wheel_rates[1]) * 0.5) * 100.0).round() / 100.0;
+        let front_rate = (((wheel_rates[2] + wheel_rates[3]) * 0.5) * 100.0).round() / 100.0;
+        let max_rate = wheel_rates.into_iter().fold(0.0_f32, f32::max).max(s.wear_per_lap_pct);
+        let proj_stint = if max_rate > 0.1 {
+            Some(((70.0 / max_rate) * 10.0).round() / 10.0)
+        } else {
+            None
+        };
+
+        let avg_in = s.tyres_inner_temp.iter().map(|&v| v as f32).sum::<f32>() / 4.0;
+        let comp = s.tyre_compound.to_ascii_lowercase();
+        let (tmin, tmax) = if comp.contains("inter") {
+            (65.0, 88.0)
+        } else if comp.contains("wet") {
+            (55.0, 78.0)
+        } else if comp.contains("soft") {
+            (85.0, 102.0)
+        } else if comp.contains("hard") {
+            (95.0, 110.0)
+        } else {
+            (90.0, 105.0)
+        };
+        let temp_window_status = if avg_in <= 10.0 {
+            "-".into()
+        } else if avg_in < tmin - 6.0 {
+            "Cold".into()
+        } else if avg_in > tmax + 4.0 {
+            "Overheating".into()
+        } else if avg_in > tmax {
+            "Hot".into()
+        } else {
+            "Optimal".into()
+        };
+
+        let endurance_advice = if max_rate <= 0.1 {
+            "Complete 1 flying lap to measure per-tyre wear rate".into()
+        } else if front_rate - rear_rate >= 0.45 {
+            format!(
+                "Front-limited ({front_rate:.2}%/L vs {rear_rate:.2}%/L rear): ease turn-in & shift brake bias rearward; ~{:.1}L stint life",
+                proj_stint.unwrap_or(0.0)
+            )
+        } else if rear_rate - front_rate >= 0.45 {
+            format!(
+                "Rear-limited ({rear_rate:.2}%/L vs {front_rate:.2}%/L front): smooth throttle exits; ~{:.1}L stint life",
+                proj_stint.unwrap_or(0.0)
+            )
+        } else {
+            format!(
+                "Balanced wear ({front_rate:.2}%/L F / {rear_rate:.2}%/L R, {temp_window_status} window): ~{:.1}L total stint to 70% cliff",
+                proj_stint.unwrap_or(0.0)
+            )
+        };
+
+        s.programme.tyre_endurance = TyreEnduranceSnapshot {
+            front_wear_per_lap: front_rate,
+            rear_wear_per_lap: rear_rate,
+            wheel_wear_per_lap: wheel_rates,
+            projected_stint_laps: proj_stint,
+            temp_window_status,
+            endurance_advice,
+        };
+
+        // 2. Fuel Per Lap Analysis
+        let last_burn = self.fuel_lap_burns.last().copied();
+        let avg_burn = if !self.fuel_lap_burns.is_empty() {
+            let sum: f32 = self.fuel_lap_burns.iter().sum();
+            Some(((sum / self.fuel_lap_burns.len() as f32) * 100.0).round() / 100.0)
+        } else {
+            s.fuel_burn_per_lap_kg
+        };
+        let min_burn = self.fuel_lap_burns.iter().copied().reduce(f32::min);
+        let max_burn = self.fuel_lap_burns.iter().copied().reduce(f32::max);
+        let est_25 = avg_burn.map(|b| ((b * 15.0 + 0.5) * 10.0).round() / 10.0);
+        let est_50 = avg_burn.map(|b| ((b * 29.0 + 0.6) * 10.0).round() / 10.0);
+        let est_sess = if s.total_laps > 0 {
+            avg_burn.map(|b| ((b * s.total_laps as f32 + 0.5) * 10.0).round() / 10.0)
+        } else {
+            None
+        };
+        let fuel_test_advice = match avg_burn {
+            Some(avg) => format!(
+                "Burning {avg:.2} kg/lap in {} mix. Load ~{:.1} kg (15L) / ~{:.1} kg (29L) with safety margin",
+                s.fuel_mix,
+                est_25.unwrap_or(avg * 15.0),
+                est_50.unwrap_or(avg * 29.0)
+            ),
+            None => "Complete 1 full lap to measure exact kg/lap fuel burn".into(),
+        };
+        s.programme.fuel_analysis = FuelAnalysisSnapshot {
+            last_lap_burn_kg: last_burn,
+            avg_burn_per_lap_kg: avg_burn,
+            min_burn_kg: min_burn,
+            max_burn_kg: max_burn,
+            est_race_fuel_25_kg: est_25,
+            est_race_fuel_50_kg: est_50,
+            est_session_fuel_kg: est_sess,
+            fuel_test_advice,
+        };
+
+        // 3. 1-Stint Optimization
+        let clean_laps: Vec<&StintLapPoint> = s
+            .programme
+            .stint
+            .laps
+            .iter()
+            .filter(|l| !l.invalid && l.lap_time_sec > 20.0)
+            .collect();
+        let min_lap_t = clean_laps.iter().map(|l| l.lap_time_sec).reduce(f32::min);
+        let filtered: Vec<&StintLapPoint> = match min_lap_t {
+            Some(best) => clean_laps
+                .into_iter()
+                .filter(|l| l.lap_time_sec <= best * 1.18)
+                .collect(),
+            None => Vec::new(),
+        };
+        let (pace_deg, spread_ms) = if filtered.len() >= 2 {
+            let first = filtered.first().unwrap().lap_time_sec;
+            let last = filtered.last().unwrap().lap_time_sec;
+            let span = (filtered.len() - 1) as f32;
+            let deg = (((last - first) / span) * 1000.0).round() / 1000.0;
+            let min_t = filtered.iter().map(|l| l.lap_time_sec).reduce(f32::min).unwrap_or(first);
+            let max_t = filtered.iter().map(|l| l.lap_time_sec).reduce(f32::max).unwrap_or(first);
+            let spr = ((max_t - min_t) * 1000.0).round().max(0.0) as u32;
+            (Some(deg), Some(spr))
+        } else {
+            (None, None)
+        };
+        let opt_laps = proj_stint.map(|l| l.floor().clamp(1.0, 99.0) as u8);
+        let stint_advice = match (pace_deg, opt_laps) {
+            (Some(deg), Some(opt)) if deg > 0.18 => format!(
+                "Pace dropping +{deg:.3}s/lap; optimal 1-stint box around Lap {opt} before tyre cliff"
+            ),
+            (Some(deg), Some(opt)) => format!(
+                "Strong stint pace ({deg:+.3}s/lap trend); can extend cleanly to Lap {opt}"
+            ),
+            _ => "Complete 2+ clean laps to calculate stint degradation and optimal crossover".into(),
+        };
+        s.programme.stint.pace_deg_sec_per_lap = pace_deg;
+        s.programme.stint.consistency_spread_ms = spread_ms;
+        s.programme.stint.optimal_stint_laps = opt_laps;
+        s.programme.stint.stint_advice = stint_advice;
     }
 }
 

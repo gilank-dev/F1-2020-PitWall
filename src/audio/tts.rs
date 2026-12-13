@@ -597,7 +597,7 @@ impl AudioOutputManager {
         if clean.is_empty() {
             return;
         }
-        if priority <= 1 {
+        if priority == 0 {
             self.interrupt(false);
         }
         let epoch = self.shared.interrupt_gen.load(Ordering::Relaxed);
@@ -607,7 +607,7 @@ impl AudioOutputManager {
             split_sentences(clean)
         };
         if let Ok(mut q) = self.shared.queue.lock() {
-            if (priority == 2 && q.len() >= 3) || (priority >= 3 && q.len() >= 4) {
+            if (priority == 2 && q.len() >= 4) || (priority >= 3 && q.len() >= 2) {
                 return;
             }
             for clause in clauses {
@@ -689,12 +689,12 @@ impl AudioOutputManager {
         }
 
         let rate = match priority {
-            1 => cfg.tts_rate_pct + 6,
+            0 | 1 => cfg.tts_rate_pct + 6,
             3 => cfg.tts_rate_pct - 2,
             _ => cfg.tts_rate_pct,
         };
         let pitch = match priority {
-            1 => cfg.tts_pitch_hz + 2,
+            0 | 1 => cfg.tts_pitch_hz + 2,
             3 => cfg.tts_pitch_hz - 1,
             _ => cfg.tts_pitch_hz,
         };

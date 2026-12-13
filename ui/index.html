@@ -6,14 +6,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <title>F1 2020 Pit-Wall HUD</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico" />
 <link rel="stylesheet" href="/styles.css" />
 </head>
 <body data-layout="auto" data-eff="race">
 
   <header class="topbar">
     <div class="tb-left">
-      <span class="brand-mark" aria-hidden="true">F1</span>
-      <span class="brand-title" id="brand-title">PIT-WALL</span>
+      <button type="button" id="b-brand-home" class="brand-btn" title="Go to Home Screen">
+        <span class="brand-mark" aria-hidden="true">F1</span>
+        <span class="brand-title" id="brand-title">PIT-WALL</span>
+      </button>
       <span class="mode-badge" id="mode-badge">APP</span>
       <span class="meta-pill" id="pill-conn">AWAITING UDP</span>
       <span class="meta-pill" id="pill-track">No Circuit</span>
@@ -22,6 +25,7 @@
     </div>
 
     <nav class="layout-switch" id="layout-switch" aria-label="Layout">
+      <button type="button" class="ls-btn" data-layout="home" title="Pit-Wall Home & Programmes">Home</button>
       <button type="button" class="ls-btn" data-layout="cockpit" title="Driver cockpit">Cockpit</button>
       <button type="button" class="ls-btn" data-layout="race" title="Race overview">Race</button>
       <button type="button" class="ls-btn" data-layout="timing" title="Big timing tower">Timing</button>
@@ -79,6 +83,319 @@
 
   <video id="nosleep-vid" src="/keepalive.mp4" loop muted playsinline autoplay preload="auto" aria-hidden="true"
     style="position:fixed;bottom:0;right:0;width:4px;height:4px;opacity:0.01;pointer-events:none;z-index:-1"></video>
+
+  <!-- PIT-WALL HOME SCREEN (Garage Launchpad, Session Modes & Practice Programmes) -->
+  <main class="home-screen hidden" id="home-screen" aria-label="Pit-Wall Home and Session Programmes">
+    <div class="home-top-grid">
+      <!-- HERO CONNECTION & HUD LAUNCHER -->
+      <section class="home-card home-hero">
+        <div class="hc-head">
+          <div>
+            <span class="lbl">GARAGE LAUNCHPAD</span>
+            <h1 class="h-title">F1 2020 PIT-WALL</h1>
+          </div>
+          <span class="meta-pill" id="h-udp-status">AWAITING UDP :20777</span>
+        </div>
+        <p class="h-sub" id="h-driver-line">Waiting for F1 2020 telemetry packets on UDP port 20777.</p>
+        <div class="h-launch-row">
+          <button type="button" id="h-enter-hud" class="h-cta">Open Race HUD</button>
+          <div class="h-quick-layouts" role="group" aria-label="Quick launch HUD layout">
+            <button type="button" class="h-qbtn" data-launch="race">Race</button>
+            <button type="button" class="h-qbtn" data-launch="cockpit">Cockpit</button>
+            <button type="button" class="h-qbtn" data-launch="timing">Timing</button>
+            <button type="button" class="h-qbtn" data-launch="car">Car</button>
+          </div>
+        </div>
+        <div class="h-hero-foot">
+          <label class="h-check">
+            <input type="checkbox" id="h-auto-enter" checked />
+            <span>Auto-enter HUD when live UDP starts</span>
+          </label>
+          <div class="h-udp-guide" id="h-udp-guide">
+            <span>Format: <b>2020</b></span>
+            <span>Port: <b id="h-udp-port">20777</b></span>
+            <span>Rate: <b>20Hz</b></span>
+            <span>Broadcast: <b>ON</b></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SESSION MODE & PRACTICE PROGRAMME SELECTOR -->
+      <section class="home-card home-modes">
+        <div class="hc-head">
+          <span class="lbl">SESSION MODE</span>
+          <label class="h-check compact">
+            <input type="checkbox" id="h-mode-sync" checked />
+            <span>Auto-sync from UDP</span>
+          </label>
+        </div>
+        <div class="h-mode-tabs" role="tablist" aria-label="Session mode">
+          <button type="button" class="hm-btn active" data-smode="practice" role="tab">
+            <b>Practice</b>
+            <small>Aero, Tyre, Fuel, Stint</small>
+          </button>
+          <button type="button" class="hm-btn" data-smode="qualifying" role="tab">
+            <b>Qualifying</b>
+            <small>Warmup, Delta, ERS</small>
+          </button>
+          <button type="button" class="hm-btn" data-smode="race" role="tab">
+            <b>Race</b>
+            <small>Pit, Rejoin, Fuel, Gaps</small>
+          </button>
+        </div>
+
+        <div class="h-prac-wrap" id="h-prac-tabs-wrap">
+          <span class="lbl">PRACTICE PROGRAMME</span>
+          <div class="h-prac-tabs" role="tablist" aria-label="Practice programme">
+            <button type="button" class="hp-btn active" data-prog="aero" role="tab">Aero Balance <em class="hp-tag">KEY</em></button>
+            <button type="button" class="hp-btn" data-prog="tyre" role="tab">Tyre Endurance</button>
+            <button type="button" class="hp-btn" data-prog="fuel" role="tab">Fuel / Lap</button>
+            <button type="button" class="hp-btn" data-prog="stint" role="tab">1-Stint Opt</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- DYNAMIC PROGRAMME STAGE -->
+    <section class="home-card home-stage" aria-label="Session Programme Analysis">
+      <!-- PRACTICE STAGE -->
+      <div class="h-mode-pane active" id="hp-practice">
+        <!-- 1. AERO BALANCE -->
+        <div class="h-prac-pane active" id="hp-prac-aero">
+          <div class="hs-head">
+            <div>
+              <span class="lbl">PRACTICE PROGRAMME · AERO &amp; WING SETUP</span>
+              <h2 class="hs-title" id="h-aero-verdict">Collecting Data</h2>
+            </div>
+            <div class="hs-badges">
+              <span class="hs-pill">FW <b id="h-aero-fw">-</b></span>
+              <span class="hs-pill">RW <b id="h-aero-rw">-</b></span>
+              <span class="hs-pill">Straight <b id="h-aero-spd">-</b></span>
+              <span class="hs-pill">DRS <b id="h-aero-drs">-</b></span>
+              <span class="hs-pill">Samples <b id="h-aero-samples">HS 0 / LS 0</b></span>
+            </div>
+          </div>
+
+          <div class="aero-bars">
+            <div class="aero-meter">
+              <div class="am-top">
+                <span class="am-lbl">HIGH-SPEED CORNERS (&gt;=165 km/h · Wing Balance)</span>
+                <b class="am-val" id="h-hs-val">0.0</b>
+              </div>
+              <div class="am-track">
+                <span class="am-end">UNDERSTEER (+FW)</span>
+                <div class="am-bar-bg">
+                  <div class="am-center"></div>
+                  <div class="am-fill" id="h-hs-bar"></div>
+                </div>
+                <span class="am-end right">OVERSTEER (+RW)</span>
+              </div>
+            </div>
+            <div class="aero-meter">
+              <div class="am-top">
+                <span class="am-lbl">LOW / MED CORNERS (&lt;165 km/h · Mech + Apex)</span>
+                <b class="am-val" id="h-ls-val">0.0</b>
+              </div>
+              <div class="am-track">
+                <span class="am-end">UNDERSTEER</span>
+                <div class="am-bar-bg">
+                  <div class="am-center"></div>
+                  <div class="am-fill" id="h-ls-bar"></div>
+                </div>
+                <span class="am-end right">OVERSTEER</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hs-callout" id="h-aero-advice-box">
+            <span class="lbl">WING ADJUSTMENT RECOMMENDATION</span>
+            <p id="h-aero-advice">Drive flying corners (HS &gt;=165 km/h &amp; LS &lt;165 km/h) to evaluate wing balance.</p>
+          </div>
+        </div>
+
+        <!-- 2. TYRE ENDURANCE -->
+        <div class="h-prac-pane" id="hp-prac-tyre">
+          <div class="hs-head">
+            <div>
+              <span class="lbl">PRACTICE PROGRAMME · TYRE ENDURANCE TEST</span>
+              <h2 class="hs-title" id="h-tyre-proj">Awaiting Lap Wear</h2>
+            </div>
+            <div class="hs-badges">
+              <span class="hs-pill">Compound <b id="h-tyre-comp">-</b></span>
+              <span class="hs-pill">Window <b id="h-tyre-window">-</b></span>
+              <span class="hs-pill">Front <b id="h-tyre-f-rate">-</b></span>
+              <span class="hs-pill">Rear <b id="h-tyre-r-rate">-</b></span>
+            </div>
+          </div>
+          <div class="h-kpi-4">
+            <div class="hk-box"><span class="lbl">FL WEAR / LAP</span><b id="h-tw-fl">-</b></div>
+            <div class="hk-box"><span class="lbl">FR WEAR / LAP</span><b id="h-tw-fr">-</b></div>
+            <div class="hk-box"><span class="lbl">RL WEAR / LAP</span><b id="h-tw-rl">-</b></div>
+            <div class="hk-box"><span class="lbl">RR WEAR / LAP</span><b id="h-tw-rr">-</b></div>
+          </div>
+          <div class="hs-callout">
+            <span class="lbl">TYRE DEGRADATION SUMMARY</span>
+            <p id="h-tyre-advice">Complete 1 flying lap to measure per-tyre wear rate.</p>
+          </div>
+        </div>
+
+        <!-- 3. FUEL / LAP -->
+        <div class="h-prac-pane" id="hp-prac-fuel">
+          <div class="hs-head">
+            <div>
+              <span class="lbl">PRACTICE PROGRAMME · FUEL CONSUMPTION PER LAP</span>
+              <h2 class="hs-title" id="h-fuel-avg-title">Awaiting Full Lap</h2>
+            </div>
+            <div class="hs-badges">
+              <span class="hs-pill">Mix <b id="h-fuel-mix">-</b></span>
+              <span class="hs-pill">Last Lap <b id="h-fuel-last">-</b></span>
+              <span class="hs-pill">Min/Max <b id="h-fuel-minmax">-</b></span>
+            </div>
+          </div>
+          <div class="h-kpi-4">
+            <div class="hk-box"><span class="lbl">AVG BURN / LAP</span><b id="h-fuel-avg">-</b></div>
+            <div class="hk-box"><span class="lbl">25% RACE (~15L)</span><b id="h-fuel-25">-</b></div>
+            <div class="hk-box"><span class="lbl">50% RACE (~29L)</span><b id="h-fuel-50">-</b></div>
+            <div class="hk-box"><span class="lbl">SESSION TARGET</span><b id="h-fuel-sess">-</b></div>
+          </div>
+          <div class="hs-callout">
+            <span class="lbl">RACE FUEL LOAD GUIDANCE</span>
+            <p id="h-fuel-advice">Complete 1 full lap to measure exact kg/lap fuel burn.</p>
+          </div>
+        </div>
+
+        <!-- 4. 1-STINT OPTIMIZATION -->
+        <div class="h-prac-pane" id="hp-prac-stint">
+          <div class="hs-head">
+            <div>
+              <span class="lbl">PRACTICE PROGRAMME · 1-STINT OPTIMIZATION</span>
+              <h2 class="hs-title" id="h-stint-opt-title">Collecting Stint Laps</h2>
+            </div>
+            <div class="hs-badges">
+              <span class="hs-pill">Pace Drop <b id="h-stint-deg">-</b></span>
+              <span class="hs-pill">Spread <b id="h-stint-spread">-</b></span>
+              <span class="hs-pill">Optimal Box <b id="h-stint-opt">-</b></span>
+            </div>
+          </div>
+          <div class="hs-callout">
+            <span class="lbl">STINT OPTIMIZER</span>
+            <p id="h-stint-advice">Complete 2+ clean laps to calculate stint degradation and optimal crossover.</p>
+          </div>
+          <div class="table-wrap h-stint-tbl-wrap">
+            <table class="data-tbl">
+              <thead>
+                <tr><th>LAP</th><th>TIME</th><th>MAX WEAR</th><th>PEAK TEMP</th><th>FUEL BURN</th></tr>
+              </thead>
+              <tbody id="h-stint-tbody">
+                <tr><td colspan="5" class="empty-cell">No completed stint laps yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUALIFYING STAGE -->
+      <div class="h-mode-pane" id="hp-qualifying">
+        <div class="hs-head">
+          <div>
+            <span class="lbl">QUALIFYING RUN BRIEFING</span>
+            <h2 class="hs-title" id="h-q-title">Out-Lap &amp; Hotlap Readiness</h2>
+          </div>
+          <div class="hs-badges">
+            <span class="hs-pill">Pos <b id="h-q-pos">-</b></span>
+            <span class="hs-pill">Best <b id="h-q-best">-</b></span>
+            <span class="hs-pill">Time Left <b id="h-q-left">-</b></span>
+          </div>
+        </div>
+        <div class="h-kpi-4">
+          <div class="hk-box"><span class="lbl">TYRE / BRAKE WARMUP</span><b id="h-q-warmup">-</b></div>
+          <div class="hk-box"><span class="lbl">GAP TO P1 / DELTA</span><b id="h-q-delta">-</b></div>
+          <div class="hk-box"><span class="lbl">ERS 4.0 MJ BUDGET</span><b id="h-q-ers">-</b></div>
+          <div class="hk-box"><span class="lbl">TRAFFIC / CLEAR AIR</span><b id="h-q-traffic">-</b></div>
+        </div>
+        <div class="hs-callout">
+          <span class="lbl">SECTOR FOCUS</span>
+          <p id="h-q-sector">Drive a clean flying lap to compare Sector 1, 2, and 3 against session purple.</p>
+        </div>
+      </div>
+
+      <!-- RACE STAGE -->
+      <div class="h-mode-pane" id="hp-race">
+        <div class="hs-head">
+          <div>
+            <span class="lbl">RACE STRATEGY &amp; PIT-WALL BRIEF</span>
+            <h2 class="hs-title" id="h-r-title">Grand Prix Readiness</h2>
+          </div>
+          <div class="hs-badges">
+            <span class="hs-pill">Pos <b id="h-r-pos">-</b></span>
+            <span class="hs-pill">Lap <b id="h-r-lap">-</b></span>
+            <span class="hs-pill">SC/VSC <b id="h-r-sc">Normal</b></span>
+          </div>
+        </div>
+        <div class="h-kpi-4">
+          <div class="hk-box"><span class="lbl">PIT WINDOW</span><b id="h-r-pit">-</b></div>
+          <div class="hk-box"><span class="lbl">REJOIN ESTIMATE</span><b id="h-r-rejoin">-</b></div>
+          <div class="hk-box"><span class="lbl">FUEL MARGIN</span><b id="h-r-fuel">-</b></div>
+          <div class="hk-box"><span class="lbl">NEXT COMPOUND</span><b id="h-r-comp">-</b></div>
+        </div>
+        <div class="hs-callout">
+          <span class="lbl">TACTICAL CALL</span>
+          <p id="h-r-overtake">Awaiting live race gaps and tyre data.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOME UTILITY BENTO (3 CARDS) -->
+    <div class="home-bento-3">
+      <!-- TABLET & SECOND SCREEN -->
+      <section class="home-card h-util-card">
+        <div class="hc-head">
+          <span class="lbl">SECOND SCREEN / TABLET</span>
+          <button type="button" id="h-copy-url" class="mini-btn">Copy URL</button>
+        </div>
+        <div class="h-qr-row">
+          <img id="h-qr-img" src="/qr.svg" alt="Pit-Wall Tablet QR" width="92" height="92" />
+          <div class="h-qr-meta">
+            <a id="h-lan-url" class="h-url-link" href="#" target="_blank" rel="noopener">Loading address...</a>
+            <small class="hint">Scan with tablet/phone on same Wi-Fi or Tailscale.</small>
+            <a id="h-cockpit-url" class="mini-btn h-link-btn" href="/?layout=cockpit" target="_blank" rel="noopener">Open Cockpit HUD</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- AUDIO & RACE ENGINEER -->
+      <section class="home-card h-util-card">
+        <div class="hc-head">
+          <span class="lbl">VOICE &amp; AI ENGINEER</span>
+          <span class="p-sub" id="h-ai-status">Instant Pit-Wall</span>
+        </div>
+        <div class="h-kv-list">
+          <div><span>Mic</span><b id="h-mic-dev">Detecting...</b></div>
+          <div><span>Speaker</span><b id="h-out-dev">System Default</b></div>
+        </div>
+        <div class="h-btn-row">
+          <button type="button" id="h-test-mic" class="tb-btn">Test 3s Mic</button>
+          <button type="button" id="h-test-voice" class="tb-btn">Test Ryan UK</button>
+        </div>
+        <div class="diag-box h-diag" id="h-audio-msg">Push-to-Talk: V / F9 (Indonesian &amp; English supported).</div>
+      </section>
+
+      <!-- HISTORY & UPDATES -->
+      <section class="home-card h-util-card">
+        <div class="hc-head">
+          <span class="lbl">RECENT ACTIVITY</span>
+          <div class="row-inline">
+            <button type="button" id="h-export-csv" class="mini-btn">Export CSV</button>
+            <button type="button" id="h-open-settings" class="mini-btn">Settings</button>
+          </div>
+        </div>
+        <div class="h-hist-list" id="h-hist-list">
+          <div class="rf-empty">No sessions recorded yet.</div>
+        </div>
+        <div id="h-update-note" class="h-update-note hidden"></div>
+      </section>
+    </div>
+  </main>
 
   <main class="hud" id="hud">
 
@@ -312,6 +629,17 @@
         <div class="cs-card">
           <span class="lbl">CAR SETUP</span>
           <div class="cs-rows" id="cs-setup"></div>
+        </div>
+      </div>
+      <div class="cs-aero-banner" id="cs-aero-banner">
+        <div class="csab-left">
+          <span class="lbl">AERO &amp; PROGRAMME</span>
+          <b id="cs-aero-verdict">Collecting Data</b>
+        </div>
+        <span class="csab-advice" id="cs-aero-advice">Drive flying corners to evaluate wing balance</span>
+        <div class="csab-pills">
+          <span class="hs-pill">Wear/L <b id="cs-prog-wear">-</b></span>
+          <span class="hs-pill">Fuel/L <b id="cs-prog-fuel">-</b></span>
         </div>
       </div>
       <div class="trace-box">

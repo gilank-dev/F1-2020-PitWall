@@ -13,13 +13,17 @@ Free to use for personal sim-racing. Proactive radio callouts run locally with z
 
 ## Previews
 
-| Race Layout | Car Layout + Live Trace |
+| Home & Practice Aero Launchpad | Race Layout |
 | :---: | :---: |
-| ![Race layout preview](docs/screenshots/race.png) | ![Car layout preview](docs/screenshots/car.png) |
+| ![Home screen preview](docs/screenshots/home.png) | ![Race layout preview](docs/screenshots/race.png) |
 
-| Timing Layout | Tablet Portrait |
+| Car Layout + Live Trace & Aero | Timing Layout |
 | :---: | :---: |
-| ![Timing layout preview](docs/screenshots/timing.png) | ![Tablet portrait preview](docs/screenshots/tablet.png) |
+| ![Car layout preview](docs/screenshots/car.png) | ![Timing layout preview](docs/screenshots/timing.png) |
+
+| Tablet / Mobile Home |
+| :---: |
+| ![Tablet preview](docs/screenshots/tablet.png) |
 
 *Note: Screenshots show simulated telemetry data rendered by the actual HUD.*
 
@@ -34,7 +38,11 @@ Only download from `github.com/gilank-dev/F1-2020-PitWall`. Unauthorized re-uplo
 
 ## Features
 
-- **Portable Single Binary (`F1-PitWall.exe`)**: Double-click to run directly, or run `Install_F1_PitWall.bat` to create Desktop and Start Menu shortcuts plus Windows Firewall rules.
+- **Portable Single Binary (`F1-PitWall.exe`)**: Double-click to run directly (with embedded Windows F1 application icon), or run `Install_F1_PitWall.bat` to create Desktop and Start Menu shortcuts plus Windows Firewall rules.
+- **Pit-Wall Home Screen & Session Programmes**:
+  - Dedicated `Home` launchpad (`Home | Cockpit | Race | Timing | Car | Auto`) with optional `Auto-enter HUD when live UDP starts`, Tablet QR pairing, Mic/Voice checks, and Recent Session History.
+  - **Session Mode Switcher (`Practice` | `Qualifying` | `Race`)** with `Auto-sync from UDP`.
+  - **4 Practice Programmes**: **Aero Balance** (high-speed vs low-speed understeer/oversteer balance with concrete `Front Wing` / `Rear Wing` click guidance), **Tyre Endurance** (per-wheel wear/lap & stint life), **Fuel / Lap** (`kg/lap` burn + 25%/50%/session fuel calculator), and **1-Stint Opt** (lap-by-lap stint table, pace deg, optimal box lap).
 - **4 Layouts + Auto Mode**:
   - `Race`: Standings tower, HiDPI 2D track map, RPM dial, F1 cutaway car, lap delta/sectors, rival duel, strategy, and Team Radio panel.
   - `Cockpit`: High-contrast large numbers for quick glances while driving.
@@ -45,7 +53,7 @@ Only download from `github.com/gilank-dev/F1-2020-PitWall`. Unauthorized re-uplo
 - **Interactive HiDPI 2D Circuit Map**: Zoom, pan, `Follow`, `Labels` (`S2`/`S3` splits and turns), `North-Up` / `Car-Up`, hover tooltips, Pit Rejoin marker, Yellow Flag zones, and clickable car dots.
 - **CSV Export & Update Check**: Export persisted `laps`, `radio`, or `diag` history to CSV directly from `Settings -> History`. The app checks GitHub Releases on startup and shows a topbar pill when a newer version is out.
 - **Borderless Fullscreen & Tray Mode**: Press `F` or `F11` (or click `Fullscreen`). Click `Tray` to free WebView RAM while UDP telemetry, voice radio, and the LAN web server keep running.
-- **Zero-Token Radio & Bilingual Voice**: Proactive callouts (flags, SC/VSC, tyre swaps, pit stops, battles, damage, fuel/ERS, corner coaching) use deterministic telemetry templates. Mic input understands Indonesian and English; replies use British F1 English (`en-GB-RyanNeural`) with pure-Rust radio EQ.
+- **Zero-Token Radio & Bilingual Voice**: Proactive callouts across 4 priority tiers (`Tier 0` urgent interrupts like spotter/puncture/impact/spin/wrong-way through `Tier 3` ambient check-ins) with a Shuffle-Bag non-repeating phrase engine and deterministic telemetry templates. Mic input understands Indonesian and English; replies use British F1 English (`en-GB-RyanNeural`) with pure-Rust radio EQ.
 - **No Fake Offline Data**: Displays clean `-` and `0` values until real F1 2020 UDP telemetry arrives.
 
 ## Bring Your Own API Key (BYOK)

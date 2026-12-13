@@ -251,3 +251,132 @@ fn dsp_trim_speech_silence_keeps_voiced_span() {
     assert!(trimmed.len() < buf.len(), "Should trim leading/trailing silence");
     assert!(trimmed.len() >= 8_000 && trimmed.len() <= 16_500, "Unexpected trimmed length: {}", trimmed.len());
 }
+
+#[test]
+fn practice_aero_balance_tyre_fuel_stint_and_instant_qa() {
+    use f1_2020_pitwall::udp::packets::*;
+    use f1_2020_pitwall::udp::Packet;
+
+    let mut eng = TelemetryEngine::new();
+    let feats = FeatureToggles::default();
+    let hdr = |id: u8, t: f32| PacketHeader {
+        packet_format: 2020,
+        game_major_version: 1,
+        game_minor_version: 18,
+        packet_version: 1,
+        packet_id: id,
+        session_uid: 99887766,
+        session_time: t,
+        frame_identifier: (t * 20.0) as u32,
+        player_car_index: 0,
+        secondary_player_car_index: 255,
+    };
+
+    // 1. Setup packet: FW=5, RW=8
+    let mut setups = vec![CarSetupData::default(); 22];
+    setups[0].front_wing = 5;
+    setups[0].rear_wing = 8;
+    eng.ingest_packet(Packet::CarSetup(PacketCarSetupData { header: hdr(5, 10.0), car_setups: setups.clone() }), &feats);
+
+    // 2. Lap 1 on track + initial CarStatus (fuel 40.0kg, wear 0%)
+    let mut lap = vec![LapData::default(); 22];
+    lap[0].car_position = 1;
+    lap[0].current_lap_num = 1;
+    lap[0].driver_status = 1; // Flying lap
+    lap[0].result_status = 2; // Active
+    lap[0].lap_distance = 1200.0;
+    eng.ingest_packet(Packet::LapData(PacketLapData { header: hdr(2, 10.1), lap_data: lap.clone() }), &feats);
+
+    let mut status = vec![CarStatusData::default(); 22];
+    status[0].fuel_in_tank = 40.0;
+    status[0].fuel_capacity = 110.0;
+    status[0].fuel_remaining_laps = 3.0;
+    status[0].actual_tyre_compound = 16; // Soft (C5)
+    status[0].visual_tyre_compound = 16;
+    status[0].tyres_wear = [0, 0, 0, 0];
+    eng.ingest_packet(Packet::CarStatus(PacketCarStatusData { header: hdr(7, 10.2), car_status_data: status.clone() }), &feats);
+
+    // 3. Simulate 20 high-speed corner samples with heavy front wheel_slip (understeer)
+    for k in 0..20 {
+        let t = 11.0 + k as f32 * 0.05;
+        let mut ct = vec![CarTelemetryData::default(); 22];
+        ct[0].speed = 215;
+        ct[0].throttle = 0.72;
+        ct[0].steer = 0.35;
+        ct[0].brake = 0.0;
+        ct[0].tyres_surface_temperature = [90, 90, 104, 103]; // fronts hotter
+        ct[0].tyres_inner_temperature = [92, 92, 96, 95];
+        eng.ingest_packet(Packet::CarTelemetry(PacketCarTelemetryData {
+            header: hdr(6, t),
+            car_telemetry_data: ct,
+            button_status: 0,
+            mfd_panel_index: 0,
+            mfd_panel_index_secondary: 0,
+            suggested_gear: 5,
+        }), &feats);
+
+        let mut cm = vec![CarMotionData::default(); 22];
+        cm[0].g_force_lateral = 2.6;
+        cm[0].world_forward_dir_z = 32767;
+        cm[0].world_right_dir_x = 32767;
+        eng.ingest_packet(Packet::Motion(PacketMotionData {
+            header: hdr(0, t + 0.01),
+            car_motion_data: cm,
+            suspension_position: [0.0; 4],
+            suspension_velocity: [0.0; 4],
+            suspension_acceleration: [0.0; 4],
+            wheel_speed: [60.0; 4],
+            wheel_slip: [0.08, 0.08, 0.34, 0.33], // RL, RR, FL, FR -> fronts sliding
+            local_velocity: [0.0; 3],
+            angular_velocity: [0.0; 3],
+            angular_acceleration: [0.0; 3],
+            front_wheels_angle: 0.12,
+        }), &feats);
+    }
+
+    assert!(eng.state.programme.aero.high_speed_samples >= 15);
+    assert!(eng.state.programme.aero.high_speed_balance < -14.0, "got {}", eng.state.programme.aero.high_speed_balance);
+    assert_eq!(eng.state.programme.aero.verdict, "High-Speed Understeer");
+    assert!(eng.state.programme.aero.wing_advice.contains("+1 Front Wing (5 -> 6)"), "got {}", eng.state.programme.aero.wing_advice);
+
+    // 4. Instant Q&A checks for Aero, Fuel/Lap, and Tyre Endurance
+    let qa_aero = instant_tactical_answer("aero gimana, sayap depan kurang ga?", &eng.state).unwrap();
+    assert!(qa_aero.contains("High-Speed Understeer") && qa_aero.contains("+1 Front Wing"));
+
+    // 5. Complete Lap 1 & Lap 2 -> Fuel burn 1.85 kg/lap + Tyre endurance front vs rear wear
+    status[0].fuel_in_tank = 38.15;
+    status[0].tyres_wear = [2, 2, 4, 4];
+    status[0].tyres_age_laps = 1;
+    eng.ingest_packet(Packet::CarStatus(PacketCarStatusData { header: hdr(7, 92.0), car_status_data: status.clone() }), &feats);
+
+    lap[0].current_lap_num = 2;
+    lap[0].last_lap_time = 81.250;
+    eng.ingest_packet(Packet::LapData(PacketLapData { header: hdr(2, 92.1), lap_data: lap.clone() }), &feats);
+
+    status[0].fuel_in_tank = 36.25;
+    status[0].tyres_wear = [4, 4, 8, 8];
+    status[0].tyres_age_laps = 2;
+    eng.ingest_packet(Packet::CarStatus(PacketCarStatusData { header: hdr(7, 174.0), car_status_data: status.clone() }), &feats);
+
+    lap[0].current_lap_num = 3;
+    lap[0].last_lap_time = 81.650;
+    eng.ingest_packet(Packet::LapData(PacketLapData { header: hdr(2, 174.1), lap_data: lap.clone() }), &feats);
+
+    let fa = &eng.state.programme.fuel_analysis;
+    assert!(fa.avg_burn_per_lap_kg.is_some());
+    assert!((fa.avg_burn_per_lap_kg.unwrap() - 1.875).abs() < 0.08, "avg burn: {:?}", fa.avg_burn_per_lap_kg);
+    let te = &eng.state.programme.tyre_endurance;
+    assert!(te.front_wear_per_lap > te.rear_wear_per_lap, "F {} vs R {}", te.front_wear_per_lap, te.rear_wear_per_lap);
+    assert_eq!(eng.state.programme.stint.laps.len(), 2);
+    assert!(eng.state.programme.stint.pace_deg_sec_per_lap.is_some());
+
+    let qa_fuel = instant_tactical_answer("fuel per lap berapa?", &eng.state).unwrap();
+    assert!(qa_fuel.contains("kg/lap"));
+    let qa_tyre = instant_tactical_answer("ketahanan ban gimana?", &eng.state).unwrap();
+    assert!(qa_tyre.contains("Front-limited") || qa_tyre.contains("front"));
+
+    // 6. Wing damage guard suppresses misleading wing click recommendations
+    status[0].front_left_wing_damage = 18;
+    eng.ingest_packet(Packet::CarStatus(PacketCarStatusData { header: hdr(7, 175.0), car_status_data: status }), &feats);
+    assert_eq!(eng.state.programme.aero.verdict, "Wing Damaged");
+}
