@@ -33,6 +33,7 @@ Get the portable Windows x64 build from the official release page:
 
 - [F1 2020 Pit-Wall v1.2.0 (Windows x64)](https://github.com/gilank-dev/F1-2020-PitWall/releases/tag/v1.2.0)
 - Check file integrity using `SHA256SUMS.txt` attached to the release.
+- Full Documentation & Settings Guide (Bahasa Indonesia): [https://gilank-dev.github.io/F1-2020-PitWall/](https://gilank-dev.github.io/F1-2020-PitWall/) (source: [`docs/index.html`](./docs/index.html)).
 
 Only download from `github.com/gilank-dev/F1-2020-PitWall`. Unauthorized re-uploads and mirrors are not allowed.
 

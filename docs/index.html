@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Panduan F1 2020 Pit-Wall v1.2.0</title>
+  <style>
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+      color: #111111;
+      background: #ffffff;
+    }
+    a { color: #111111; text-decoration: underline; text-underline-offset: 2px; }
+    a:hover { opacity: 0.7; }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+      font-size: 13px;
+    }
+    code {
+      background: #f3f3f3;
+      border: 1px solid #e2e2e2;
+      padding: 1px 4px;
+      border-radius: 2px;
+    }
+    pre {
+      background: #f6f6f6;
+      border: 1px solid #dcdcdc;
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin: 10px 0 14px;
+      line-height: 1.45;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px 18px 64px;
+    }
+    header {
+      border-bottom: 1px solid #111111;
+      padding-bottom: 16px;
+      margin-bottom: 22px;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .meta {
+      color: #444444;
+      font-size: 13px;
+      margin: 0;
+    }
+    .search-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .search-bar input[type="search"] {
+      flex: 1 1 280px;
+      min-width: 200px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 14px;
+      color: #111111;
+      background: #ffffff;
+      border: 1px solid #111111;
+      border-radius: 2px;
+    }
+    .search-bar button {
+      padding: 8px 12px;
+      font-family: inherit;
+      font-size: 13px;
+      color: #111111;
+      background: #ffffff;
+      border: 1px solid #111111;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+    .search-bar button:hover { background: #f2f2f2; }
+    .search-status {
+      font-size: 13px;
+      color: #444444;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+    nav.toc {
+      position: sticky;
+      top: 16px;
+      border: 1px solid #dcdcdc;
+      padding: 12px 14px;
+      background: #ffffff;
+      font-size: 13px;
+    }
+    nav.toc strong {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    nav.toc ol {
+      margin: 0;
+      padding-left: 18px;
+    }
+    nav.toc li {
+      margin: 4px 0;
+    }
+    nav.toc a { text-decoration: none; }
+    nav.toc a:hover { text-decoration: underline; }
+    main section {
+      padding: 18px 0;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    main section:first-child { padding-top: 0; }
+    main section.hidden-by-search { display: none; }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    h3 {
+      margin: 16px 0 8px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    p { margin: 0 0 10px; }
+    ul, ol { margin: 6px 0 12px; padding-left: 20px; }
+    li { margin: 4px 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      vertical-align: top;
+      border: 1px solid #d4d4d4;
+      padding: 7px 9px;
+    }
+    th {
+      background: #f4f4f4;
+      font-weight: 700;
+    }
+    tr.hidden-row { display: none; }
+    .table-scroll { overflow-x: auto; }
+    .note {
+      border-left: 3px solid #111111;
+      background: #f7f7f7;
+      padding: 8px 12px;
+      margin: 10px 0 14px;
+      font-size: 13.5px;
+    }
+    .empty-msg {
+      display: none;
+      border: 1px solid #111111;
+      padding: 14px;
+      margin-top: 16px;
+      font-size: 14px;
+    }
+    footer {
+      margin-top: 28px;
+      padding-top: 14px;
+      border-top: 1px solid #dcdcdc;
+      font-size: 12.5px;
+      color: #444444;
+    }
+    @media (max-width: 780px) {
+      .grid { grid-template-columns: 1fr; gap: 16px; }
+      nav.toc { position: static; }
+      nav.toc ol { columns: 2; column-gap: 18px; }
+    }
+    @media (max-width: 480px) {
+      nav.toc ol { columns: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Panduan F1 2020 Pit-Wall</h1>
+      <p class="meta">
+        Versi dokumen: v1.2.0 | Platform: Windows 10/11 x64 |
+        <a href="https://github.com/gilank-dev/F1-2020-PitWall/releases/latest">Download Release</a> |
+        <a href="https://github.com/gilank-dev/F1-2020-PitWall">Repository GitHub</a>
+      </p>
+      <div class="search-bar">
+        <input id="doc-search" type="search" placeholder="Cari pengaturan, port, tombol, error, atau fitur..." aria-label="Cari di panduan" />
+        <button id="doc-reset" type="button">Reset</button>
+        <span id="search-status" class="search-status">Menampilkan semua bagian</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <nav class="toc" aria-label="Daftar isi">
+        <strong>Daftar Isi</strong>
+        <ol>
+          <li><a href="#ringkasan">Ringkasan</a></li>
+          <li><a href="#download">Download &amp; Verifikasi</a></li>
+          <li><a href="#install">Instalasi</a></li>
+          <li><a href="#f1-2020">Setting di F1 2020</a></li>
+          <li><a href="#layout-mode">Home, Layout &amp; Mode</a></li>
+          <li><a href="#practice">Program Practice</a></li>
+          <li><a href="#features">Settings: Features</a></li>
+          <li><a href="#audio">Settings: Mic &amp; Audio</a></li>
+          <li><a href="#apis">Settings: APIs &amp; LLMs</a></li>
+          <li><a href="#corners">Settings: Corners</a></li>
+          <li><a href="#history">Settings: History &amp; CSV</a></li>
+          <li><a href="#tablet">Settings: Tablet &amp; QR</a></li>
+          <li><a href="#shortcuts">Shortcut &amp; CLI</a></li>
+          <li><a href="#troubleshoot">Troubleshooting</a></li>
+          <li><a href="#uninstall">Uninstall &amp; Reset</a></li>
+        </ol>
+      </nav>
+
+      <main id="doc-main">
+        <section id="ringkasan">
+          <h2>1. Ringkasan</h2>
+          <p>F1 2020 Pit-Wall adalah aplikasi desktop Windows (single binary <code>F1-PitWall.exe</code>, sekitar 4.48 MB) yang membaca telemetri UDP dari game Codemasters F1 2020, menampilkan HUD 20 Hz (desktop dan browser HP/tablet), serta menjalankan radio engineer otomatis.</p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Komponen</th><th>Kebutuhan</th><th>Catatan</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Sistem operasi</td><td>Windows 10 / 11 x64</td><td>WebView2 bawaan Windows dipakai untuk jendela desktop.</td></tr>
+                <tr><td>Runtime tambahan</td><td>Tidak perlu</td><td>Tanpa Python, Node.js, atau <code>ffmpeg.exe</code>.</td></tr>
+                <tr><td>Koneksi internet</td><td>Wajib untuk suara TTS &amp; STT</td><td>Chirp radio tetap bunyi tanpa internet. Suara bicara (Edge Neural TTS) dan Google STT butuh internet.</td></tr>
+                <tr><td>API Key LLM</td><td>Opsional (BYOK)</td><td>Callout radio otomatis dan Q&amp;A telemetri dasar berjalan lokal tanpa API key.</td></tr>
+                <tr><td>Port jaringan default</td><td>UDP <code>20777</code>, TCP <code>8765</code></td><td>Dapat diubah di <code>Settings -&gt; Tablet &amp; QR</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="download">
+          <h2>2. Download &amp; Verifikasi</h2>
+          <ol>
+            <li>Buka <a href="https://github.com/gilank-dev/F1-2020-PitWall/releases/latest">github.com/gilank-dev/F1-2020-PitWall/releases/latest</a>.</li>
+            <li>Pada bagian <strong>Assets</strong>, unduh <code>F1-2020-PitWall-v1.2.0-win64.zip</code> (~2.02 MB).</li>
+            <li>Unduh <code>SHA256SUMS.txt</code> jika ingin mengecek keaslian file.</li>
+            <li>Extract seluruh isi ZIP ke satu folder (jangan dijalankan langsung dari dalam ZIP).</li>
+          </ol>
+          <h3>Verifikasi SHA-256 (opsional)</h3>
+          <pre>Get-FileHash .\F1-PitWall.exe -Algorithm SHA256
+Get-FileHash .\F1-2020-PitWall-v1.2.0-win64.zip -Algorithm SHA256</pre>
+          <p>Cocokkan hasilnya dengan isi file <code>SHA256SUMS.txt</code> pada halaman release.</p>
+          <div class="note">
+            Jika muncul peringatan <strong>Windows protected your PC</strong> (SmartScreen) karena aplikasi belum memakai sertifikat Code Signing berbayar: klik <strong>More info</strong>, lalu klik <strong>Run anyway</strong>.
+          </div>
+        </section>
+
+        <section id="install">
+          <h2>3. Instalasi</h2>
+          <h3>Cara A: Menggunakan Installer (disarankan)</h3>
+          <ol>
+            <li>Jalankan <code>Install_F1_PitWall.bat</code> dari folder hasil extract.</li>
+            <li>Skrip menyalin aplikasi ke <code>%LOCALAPPDATA%\F1-PitWall</code>.</li>
+            <li>Membuat shortcut berlogo <strong>F1 2020 Pit-Wall.lnk</strong> di Desktop dan Start Menu.</li>
+            <li>Menambahkan rule Windows Firewall:
+              <ul>
+                <li><code>F1-2020-PitWall-UDP</code> (Inbound UDP port <code>20777</code>)</li>
+                <li><code>F1-2020-PitWall-HUD</code> (Inbound TCP port <code>8765</code>)</li>
+              </ul>
+            </li>
+          </ol>
+          <p>Jika ingin membuat shortcut di folder saat ini tanpa menyalin ke <code>%LOCALAPPDATA%</code>, jalankan: <code>Install_F1_PitWall.bat --here</code>.</p>
+          <h3>Cara B: Mode Portabel</h3>
+          <p>Klik dua kali <code>F1-PitWall.exe</code> langsung dari folder hasil extract. Folder <code>data\</code> dan file <code>data\config.json</code> akan dibuat otomatis di sebelah file <code>.exe</code> (jika folder tidak bisa ditulis, jatuh ke <code>%APPDATA%\F1PitWall</code>).</p>
+        </section>
+
+        <section id="f1-2020">
+          <h2>4. Setting di Game F1 2020</h2>
+          <p>Masuk ke <strong>F1 2020 -&gt; Settings -&gt; Telemetry Settings</strong>, lalu atur persis seperti tabel berikut:</p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Opsi di F1 2020</th><th>Nilai</th><th>Keterangan</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>UDP Telemetry</td><td><code>On</code></td><td>Wajib aktif agar data terkirim.</td></tr>
+                <tr><td>UDP Broadcast Mode</td><td><code>Off</code></td><td>Pilih <code>On</code> hanya jika ingin broadcast ke beberapa perangkat LAN sekaligus.</td></tr>
+                <tr><td>UDP IP Address</td><td><code>127.0.0.1</code></td><td>Untuk PC yang sama dengan game.</td></tr>
+                <tr><td>UDP Port</td><td><code>20777</code></td><td>Harus sama dengan port di <code>Settings -&gt; Tablet &amp; QR</code>.</td></tr>
+                <tr><td>UDP Send Rate</td><td><code>60Hz</code></td><td><code>20Hz</code> juga didukung jika ingin trafik lebih kecil.</td></tr>
+                <tr><td>UDP Format</td><td><code>2020</code></td><td>Jangan pilih 2019 atau 2018.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Sebelum paket UDP masuk, dashboard menampilkan tanda <code>-</code> dan <code>0</code> (tidak ada data simulasi palsu).</p>
+        </section>
+
+        <section id="layout-mode">
+          <h2>5. Home, Layout &amp; Session Mode</h2>
+          <p>Bar navigasi atas menyediakan 6 pilihan tampilan:</p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Tab</th><th>Fungsi</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>Home</code></td><td>Halaman awal, toggle auto-enter saat UDP masuk, pilih mode sesi, panel program Practice, QR pairing, cek mic/suara, dan aktivitas terakhir.</td></tr>
+                <tr><td><code>Cockpit</code></td><td>Angka besar kontras tinggi untuk dilihat sekilas saat mengemudi.</td></tr>
+                <tr><td><code>Race</code></td><td>Tower posisi, peta 2D sirkuit, speedometer twin-pod RPM, cutaway mobil, delta sektor, rival duel, strategi, dan log radio.</td></tr>
+                <tr><td><code>Timing</code></td><td>Tabel 22 mobil dengan filter <code>ALL</code>, <code>FASTEST</code>, <code>SECTORS</code>, <code>PIT/PEN</code>, <code>TOP 10</code>, <code>RIVALS</code>, serta modal detail driver saat baris diklik.</td></tr>
+                <tr><td><code>Car</code></td><td>Diagram 21 zona mobil, status sistem dan setup, banner Aero Balance, dan grafik <code>LIVE TRACE</code> (Speed, Throttle, Brake).</td></tr>
+                <tr><td><code>Auto</code></td><td>Memilih layout otomatis sesuai ukuran layar (desktop, tablet, atau HP).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>Session Mode Switcher:</strong> pilih <code>Practice</code>, <code>Qualifying</code>, atau <code>Race</code>, atau aktifkan <code>Auto-sync from UDP</code> agar mode mengikuti sesi aktif di F1 2020.</p>
+        </section>
+
+        <section id="practice">
+          <h2>6. Program Practice (Aero, Ban, Fuel, Stint)</h2>
+          <p>Saat mode berada di <code>Practice</code>, tersedia 4 program analisis di halaman <code>Home</code> (dan banner ringkas Aero Balance di layout <code>Car</code>):</p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Program</th><th>Metrik Utama</th><th>Output / Rekomendasi</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Aero Balance</strong></td><td>Keseimbangan High-Speed (<code>&gt;=165 km/h</code>) dan Low/Med-Speed (<code>&lt;165 km/h</code>)</td><td>Indikasi understeer/oversteer beserta saran klik <code>Front Wing</code> dan <code>Rear Wing</code>.</td></tr>
+                <tr><td><strong>Tyre Endurance</strong></td><td>Keausan ban per lap untuk 4 roda</td><td>Perkiraan sisa umur ban untuk 1 stint.</td></tr>
+                <tr><td><strong>Fuel / Lap</strong></td><td>Konsumsi bahan bakar aktual (<code>kg/lap</code>)</td><td>Kalkulasi bensin untuk 25%, 50%, dan sisa sesi.</td></tr>
+                <tr><td><strong>1-Stint Opt</strong></td><td>Tabel lap stint, degradasi pace, dan spread</td><td>Estimasi lap pit paling optimal dalam 1 stint.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="features">
+          <h2>7. Settings: Features</h2>
+          <p>Buka tombol <strong>Settings</strong> di kanan atas, lalu pilih tab <strong>Features</strong>. Tekan <strong>Save Features</strong> setelah mengubah nilai.</p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Pengaturan</th><th>Default</th><th>Fungsi</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Master Voice Radio</td><td><code>On</code></td><td>Mengaktifkan suara bicara engineer dan callout di headset/speaker.</td></tr>
+                <tr><td>FIA Tetra Radio EQ</td><td><code>On</code></td><td>Filter bandpass radio, kompresi, dan bunyi chirp buka/tutup radio.</td></tr>
+                <tr><td>Car Left / Right Spotter</td><td><code>On</code></td><td>Peringatan mobil di sisi kiri, kanan, atau three-wide.</td></tr>
+                <tr><td>Corner-by-Corner Voice Guide</td><td><code>Off</code></td><td>Menyebut jarak rem, target gear, dan kecepatan apex sebelum tikungan.</td></tr>
+                <tr><td>Corner Callout Lead Distance</td><td><code>130 m</code></td><td>Rentang <code>80 m</code> sampai <code>200 m</code> (step <code>5 m</code>). Jarak panggil sebelum tikungan.</td></tr>
+                <tr><td>Pit Strategy &amp; Undercut Alerts</td><td><code>On</code></td><td>Window pit, undercut/overcut, kerusakan sayap, dan saran ganti ban basah.</td></tr>
+                <tr><td>Tyre Temp, Wear &amp; Lockup Alerts</td><td><code>On</code></td><td>Peringatan ban overheat, aus kritis, wheelspin, dan lockup.</td></tr>
+                <tr><td>Fuel &amp; ERS Alerts</td><td><code>On</code></td><td>Target bensin minus/surplus dan saran pemakaian baterai ERS.</td></tr>
+                <tr><td>Damage &amp; Puncture Alerts</td><td><code>On</code></td><td>Peringatan cepat kerusakan sayap, ban bocor, atau gangguan DRS.</td></tr>
+                <tr><td>Safety Car / VSC Delta</td><td><code>On</code></td><td>Info SC/VSC, delta negatif, persiapan restart, dan VSC berakhir.</td></tr>
+                <tr><td>Rival Pit &amp; Penalty Alerts</td><td><code>On</code></td><td>Memberi tahu saat rival dekat masuk pit atau kena penalti waktu.</td></tr>
+                <tr><td>Track Hazards &amp; Yellow Flags</td><td><code>On</code></td><td>Zona bendera kuning, mobil berhenti, spin, dan wrong way.</td></tr>
+                <tr><td>Periodic Pit Briefing (Zero-Token)</td><td><code>On</code></td><td>Check-in otomatis berkala setiap beberapa lap tanpa memakai token LLM.</td></tr>
+                <tr><td>All-Position, Quali &amp; Telemetry Audio</td><td><code>On</code></td><td>Callout untuk posisi P1-P22, sesi Quali/Practice, sektor, dan start.</td></tr>
+                <tr><td>Rotate 2D Map With Car</td><td><code>Off</code></td><td><code>Off</code> = North-Up. <code>On</code> = peta berputar mengikuti arah mobil.</td></tr>
+                <tr><td>Allow Tablet / LAN Mic &amp; Chat</td><td><code>On</code></td><td>Matikan untuk mengunci browser HP/tablet LAN menjadi View-Only Spectator.</td></tr>
+                <tr><td>Minimize to Tray on Window Close</td><td><code>On</code></td><td>Menutup jendela akan melepas WebView2 dan menjalankan app di tray (~15-26 MB RAM).</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="audio">
+          <h2>8. Settings: Mic &amp; Audio</h2>
+          <p>Pilih tab <strong>Mic &amp; Audio</strong>. Tekan <strong>Save Audio Settings</strong> setelah selesai.</p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Pengaturan</th><th>Default / Opsi</th><th>Fungsi &amp; Rentang</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Input Microphone (WASAPI)</td><td>System default</td><td>Pilih mikrofon aktif. Tekan <strong>Refresh</strong> jika baru colok headset.</td></tr>
+                <tr><td>Record 3s Mic &amp; STT Test</td><td>Tombol uji</td><td>Merekam 3 detik untuk cek level VU meter (<code>dB</code>) dan hasil transkripsi ID/EN.</td></tr>
+                <tr><td>Capture Mode</td><td><code>Push-to-Talk</code></td><td><code>ptt</code> (tahan tombol/Hold Mic) atau <code>vad</code> (open mic otomatis).</td></tr>
+                <tr><td>PTT Hotkey Bind</td><td><code>V or F9</code></td><td>Opsi: <code>V or F9</code>, <code>V</code>, <code>F9</code>, <code>F8</code>, <code>Tilde (~)</code>, <code>Right Alt</code>.</td></tr>
+                <tr><td>Mic Preamp Gain</td><td><code>+9 dB</code></td><td>Rentang <code>0 dB</code> sampai <code>24 dB</code> (step <code>1 dB</code>).</td></tr>
+                <tr><td>Open-Mic VAD Squelch</td><td><code>-34 dB</code></td><td>Rentang <code>-50 dB</code> sampai <code>-14 dB</code>. Semakin tinggi, semakin selektif terhadap noise.</td></tr>
+                <tr><td>Anti-Cutoff Hang-Time</td><td><code>700 ms</code></td><td>Rentang <code>350 ms</code> sampai <code>1200 ms</code> (step <code>50 ms</code>). Mencegah akhir kalimat terpotong.</td></tr>
+                <tr><td>Speech Recognition Engine</td><td><code>Auto</code></td><td><code>auto</code> (pakai Whisper jika URL/Key diisi, selain itu Google ID+EN gratis), <code>google_free</code>, atau <code>whisper_api</code>.</td></tr>
+                <tr><td>Spoken Language</td><td><code>Auto Bilingual</code></td><td><code>auto</code> (Indonesia + Inggris), <code>id-ID</code>, atau <code>en-GB</code>.</td></tr>
+                <tr><td>Whisper Model / Base URL / Key</td><td>Kosong (opsional)</td><td>Contoh URL: <code>https://api.groq.com/openai/v1</code>, model: <code>whisper-large-v3-turbo</code>.</td></tr>
+                <tr><td>Output Speaker / Headset</td><td>System default</td><td>Pilih perangkat output. Tersedia tombol <strong>Test Beep</strong> dan <strong>Test Ryan UK</strong>.</td></tr>
+                <tr><td>Radio Speech Volume</td><td><code>100%</code></td><td>Rentang <code>0%</code> sampai <code>150%</code> (step <code>5%</code>).</td></tr>
+                <tr><td>Alert Chirp Volume</td><td><code>85%</code></td><td>Rentang <code>0%</code> sampai <code>150%</code> (step <code>5%</code>).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="note">
+            Untuk pemakaian tanpa biaya: biarkan kolom Whisper Base URL dan Whisper API Key kosong. Engine <code>Auto</code> otomatis memakai Google Speech bilingual gratis selama PC terhubung internet.
+          </div>
+        </section>
+
+        <section id="apis">
+          <h2>9. Settings: APIs &amp; LLMs (BYOK)</h2>
+          <p>Aplikasi tidak menyertakan API key pembuat. Semua callout proaktif dan Q&amp;A telemetri dasar berjalan lokal tanpa LLM. API hanya dipanggil saat kamu menanyakan analisis bebas di luar pola instan.</p>
+          <h3>Lewat UI (disarankan)</h3>
+          <ol>
+            <li>Buka <code>Settings -&gt; APIs &amp; LLMs</code>.</li>
+            <li>Klik <strong>+ Add Provider</strong>.</li>
+            <li>Isi <code>Name</code>, <code>Base URL</code> (OpenAI-compatible), <code>Model</code>, <code>API Key</code>, <code>Role</code> (<code>fast</code> atau <code>strategy</code>), dan <code>Timeout (ms)</code>.</li>
+            <li>Klik <strong>Save Providers</strong>.</li>
+          </ol>
+          <h3>Lewat file <code>data\config.json</code></h3>
+          <p>File konfigurasi tersimpan lokal (dan diabaikan Git). Pada browser LAN eksternal, nilai API key selalu disamarkan sebagai <code>********</code>.</p>
+          <pre>{
+  "routers": [
+    {
+      "id": "custom-openai",
+      "name": "Groq / OpenAI / OpenRouter",
+      "base_url": "https://api.openai.com/v1",
+      "api_key": "ISI_API_KEY_KAMU",
+      "model": "gpt-4o-mini",
+      "role": "strategy",
+      "enabled": true,
+      "timeout_ms": 4500
+    }
+  ]
+}</pre>
+          <p>Catatan: <code>base_url</code> untuk server lokal seperti Ollama atau 9Router juga bisa dipakai (contoh default: <code>http://127.0.0.1:20128/v1</code>).</p>
+        </section>
+
+        <section id="corners">
+          <h2>10. Settings: Corners</h2>
+          <p>Tikungan dipetakan otomatis dari lintasan yang kamu lalui dan diperbarui saat kamu mencatat lap bersih.</p>
+          <ul>
+            <li>Kolom tabel: <code>TURN</code>, <code>DIR</code>, <code>SEC</code>, <code>BRAKE AT</code>, <code>GEAR</code>, <code>REF APEX</code>, <code>LAST</code>, <code>DELTA</code>, dan <code>VOICE</code>.</li>
+            <li><strong>Refresh:</strong> memuat ulang data tikungan terbaru.</li>
+            <li><strong>Reset Track Corners:</strong> menghapus peta tikungan sirkuit saat ini agar dipelajari ulang dari nol.</li>
+          </ul>
+        </section>
+
+        <section id="history">
+          <h2>11. Settings: History &amp; Export CSV</h2>
+          <p>Riwayat tersimpan lokal dan dibagi menjadi 3 kategori:</p>
+          <ul>
+            <li><strong>Radio Log:</strong> daftar callout radio dan percakapan mic/chat.</li>
+            <li><strong>Lap Telemetry:</strong> data lap yang terekam.</li>
+            <li><strong>Diagnostics:</strong> log diagnostik perangkat/event.</li>
+          </ul>
+          <p>Gunakan <strong>Refresh</strong> untuk memuat ulang, <strong>Export CSV</strong> untuk mengunduh laporan ke file CSV, atau <strong>Clear All</strong> untuk mengosongkan seluruh riwayat.</p>
+        </section>
+
+        <section id="tablet">
+          <h2>12. Settings: Tablet &amp; QR (Second Screen)</h2>
+          <ol>
+            <li>Pastikan PC dan HP/tablet berada di jaringan Wi-Fi yang sama (atau jaringan Tailscale yang sama).</li>
+            <li>Buka <code>Settings -&gt; Tablet &amp; QR</code> (atau lihat kartu QR di halaman <code>Home</code>).</li>
+            <li>Scan kode QR atau buka salah satu URL yang tertera di <strong>Active Pit-Wall Addresses</strong>.</li>
+            <li>Untuk mengunci tablet agar tidak bisa menekan mic/chat, matikan <strong>Allow Tablet / LAN Mic &amp; Chat</strong> di tab <code>Features</code>.</li>
+          </ol>
+          <h3>Mengubah Port</h3>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Pengaturan</th><th>Default</th><th>Rentang</th><th>Catatan</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>F1 2020 UDP Port</td><td><code>20777</code></td><td><code>1024</code> - <code>65535</code></td><td>Klik <strong>Save Ports</strong> lalu restart aplikasi. Samakan dengan port di F1 2020.</td></tr>
+                <tr><td>Browser HUD Port</td><td><code>8765</code></td><td><code>1024</code> - <code>65535</code></td><td>Klik <strong>Save Ports</strong> lalu restart aplikasi. Pastikan diizinkan Windows Firewall.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="shortcuts">
+          <h2>13. Shortcut &amp; Flag CLI</h2>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Perintah / Tombol</th><th>Fungsi</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>F</code> atau <code>F11</code></td><td>Toggle borderless fullscreen (desktop dan browser).</td></tr>
+                <tr><td><code>Esc</code></td><td>Menutup drawer Settings atau modal Detail Driver.</td></tr>
+                <tr><td><code>V</code> atau <code>F9</code></td><td>Default Push-to-Talk mic (dapat diubah di <code>Mic &amp; Audio</code>).</td></tr>
+                <tr><td><code>F1-PitWall.exe --headless</code></td><td>Menjalankan server UDP, audio radio, dan web HUD tanpa jendela desktop.</td></tr>
+                <tr><td><code>Install_F1_PitWall.bat --here</code></td><td>Membuat shortcut &amp; rule firewall langsung dari folder saat ini.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="troubleshoot">
+          <h2>14. Troubleshooting</h2>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Masalah</th><th>Penyebab Umum</th><th>Solusi</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Dashboard hanya tampil <code>-</code> dan <code>0</code></td><td>Paket UDP belum masuk ke port <code>20777</code>.</td><td>Pastikan UDP Telemetry <code>On</code>, Format <code>2020</code>, IP <code>127.0.0.1</code>, dan Port <code>20777</code> di F1 2020 lalu masuk ke trek.</td></tr>
+                <tr><td>Tidak ada suara bicara engineer</td><td>Koneksi internet mati, master radio mati, atau output device salah.</td><td>Cek internet, aktifkan <code>Master Voice Radio</code>, pilih output speaker/headset di <code>Mic &amp; Audio</code>, lalu tekan <strong>Test Ryan UK</strong>.</td></tr>
+                <tr><td>Suara mic tidak terbaca</td><td>Preamp terlalu kecil atau perangkat mic salah.</td><td>Pilih mic di <code>Input Microphone (WASAPI)</code>, naikkan <code>Mic Preamp Gain</code>, lalu uji dengan <strong>Record 3s Mic &amp; STT Test</strong>.</td></tr>
+                <tr><td>Kalimat mic terpotong di akhir</td><td>Hang-time terlalu pendek.</td><td>Naikkan <code>Anti-Cutoff Hang-Time</code> ke <code>900 ms</code> - <code>1200 ms</code>.</td></tr>
+                <tr><td>HP / tablet gagal membuka URL</td><td>Beda Wi-Fi atau port TCP <code>8765</code> terblokir.</td><td>Samakan jaringan Wi-Fi/Tailscale dan jalankan <code>Install_F1_PitWall.bat</code> (atau izinkan TCP <code>8765</code> di Windows Firewall).</td></tr>
+                <tr><td>Q&amp;A bebas tidak menjawab</td><td>Belum ada provider LLM aktif atau API key salah.</td><td>Tambahkan provider valid di <code>Settings -&gt; APIs &amp; LLMs</code> dan klik <strong>Save Providers</strong>.</td></tr>
+                <tr><td>Popup Windows SmartScreen</td><td>File <code>.exe</code> tidak memakai Code Signing berbayar.</td><td>Cek SHA-256 terhadap <code>SHA256SUMS.txt</code>, lalu klik <strong>More info -&gt; Run anyway</strong>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="uninstall">
+          <h2>15. Uninstall &amp; Reset</h2>
+          <ol>
+            <li>Tutup aplikasi sepenuhnya lewat klik kanan ikon tray -&gt; <strong>Exit Pit-Wall</strong>.</li>
+            <li>Jalankan <code>Uninstall_F1_PitWall.bat</code> untuk menghapus shortcut Desktop, Start Menu, dan rule Firewall.</li>
+            <li>Untuk menghapus semua pengaturan dan riwayat lokal, hapus folder <code>%LOCALAPPDATA%\F1-PitWall</code> (atau folder <code>data\</code> pada mode portabel).</li>
+          </ol>
+        </section>
+
+        <div id="empty-msg" class="empty-msg">Tidak ada bagian yang cocok dengan kata kunci tersebut. Coba kata lain atau tekan <strong>Reset</strong>.</div>
+      </main>
+    </div>
+
+    <footer>
+      F1 2020 Pit-Wall v1.2.0 | Dibuat oleh M Gilank Putra Ramadhan (<code>gilank-dev</code>) |
+      <a href="https://github.com/gilank-dev/F1-2020-PitWall">GitHub</a> |
+      Proyek independen buatan penggemar. Tidak berafiliasi dengan Formula 1, FIA, Codemasters, atau Electronic Arts.
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var input = document.getElementById("doc-search");
+      var reset = document.getElementById("doc-reset");
+      var status = document.getElementById("search-status");
+      var emptyMsg = document.getElementById("empty-msg");
+      var sections = Array.prototype.slice.call(document.querySelectorAll("#doc-main > section"));
+
+      function applyFilter() {
+        var q = (input.value || "").trim().toLowerCase();
+        var visibleSections = 0;
+
+        sections.forEach(function (sec) {
+          var rows = Array.prototype.slice.call(sec.querySelectorAll("tbody tr"));
+          if (!q) {
+            sec.classList.remove("hidden-by-search");
+            rows.forEach(function (r) { r.classList.remove("hidden-row"); });
+            visibleSections++;
+            return;
+          }
+
+          var secHeading = (sec.querySelector("h2") ? sec.querySelector("h2").textContent : "").toLowerCase();
+          var headingMatch = secHeading.indexOf(q) !== -1;
+
+          if (rows.length > 0 && !headingMatch) {
+            var matchedRows = 0;
+            rows.forEach(function (r) {
+              var hit = r.textContent.toLowerCase().indexOf(q) !== -1;
+              r.classList.toggle("hidden-row", !hit);
+              if (hit) matchedRows++;
+            });
+            var bodyHit = matchedRows > 0;
+            if (!bodyHit) {
+              var cloneText = sec.textContent.toLowerCase();
+              bodyHit = cloneText.indexOf(q) !== -1;
+              if (bodyHit) rows.forEach(function (r) { r.classList.remove("hidden-row"); });
+            }
+            sec.classList.toggle("hidden-by-search", !bodyHit);
+            if (bodyHit) visibleSections++;
+          } else {
+            rows.forEach(function (r) { r.classList.remove("hidden-row"); });
+            var hit = sec.textContent.toLowerCase().indexOf(q) !== -1;
+            sec.classList.toggle("hidden-by-search", !hit);
+            if (hit) visibleSections++;
+          }
+        });
+
+        emptyMsg.style.display = visibleSections === 0 ? "block" : "none";
+        status.textContent = q
+          ? visibleSections + " bagian cocok untuk \"" + input.value.trim() + "\""
+          : "Menampilkan semua bagian";
+      }
+
+      input.addEventListener("input", applyFilter);
+      reset.addEventListener("click", function () {
+        input.value = "";
+        applyFilter();
+        input.focus();
+      });
+    })();
+  </script>
+</body>
+</html>
