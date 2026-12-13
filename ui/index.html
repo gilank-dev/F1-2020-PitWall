@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>F1 2020 Pit-Wall HUD</title>
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-layout="auto" data-eff="race">
+
+  <header class="topbar">
+    <div class="tb-left">
+      <span class="brand-mark" aria-hidden="true">F1</span>
+      <span class="brand-title" id="brand-title">PIT-WALL</span>
+      <span class="mode-badge" id="mode-badge">APP</span>
+      <span class="meta-pill" id="pill-conn">AWAITING UDP</span>
+      <span class="meta-pill" id="pill-track">No Circuit</span>
+      <span class="meta-pill" id="pill-sc">Normal</span>
+    </div>
+
+    <nav class="layout-switch" id="layout-switch" aria-label="Layout">
+      <button type="button" class="ls-btn" data-layout="cockpit" title="Driver cockpit">Cockpit</button>
+      <button type="button" class="ls-btn" data-layout="race" title="Race overview">Race</button>
+      <button type="button" class="ls-btn" data-layout="timing" title="Big timing tower">Timing</button>
+      <button type="button" class="ls-btn" data-layout="car" title="Car and tyre condition">Car</button>
+      <button type="button" class="ls-btn" data-layout="auto" title="Pick by screen shape">Auto</button>
+    </nav>
+
+    <div class="tb-right">
+      <span class="radio-ind" id="radio-ind" title="Radio activity" aria-label="Radio activity"><i></i><i></i><i></i><i></i><i></i></span>
+      <button id="b-full" class="tb-btn" type="button" title="Toggle Fullscreen (F / F11)">Fullscreen</button>
+      <button id="b-awake" class="tb-btn" type="button" title="Keep screen awake">Screen: ON</button>
+      <button id="b-radio" class="tb-btn active" type="button" title="Toggle voice radio">Radio: ON</button>
+      <button id="b-tray" class="tb-btn hidden" type="button" title="Hide to tray">Tray</button>
+      <button id="b-drawer" class="tb-btn accent" type="button">Settings</button>
+    </div>
+  </header>
+
+  <!-- ALWAYS-ON TELEMETRY STRIP: Weather, G-Force, Time (All Layouts) -->
+  <section class="env-strip" id="env-strip" aria-label="Weather, G-Force, and Session Time">
+    <div class="env-group env-wx">
+      <span class="env-tag">WEATHER</span>
+      <b class="env-val" id="env-wx-name">-</b>
+      <span class="env-sep" aria-hidden="true">|</span>
+      <span class="env-kv">TRK <b id="env-trk-t">-</b></span>
+      <span class="env-kv">AIR <b id="env-air-t">-</b></span>
+      <span class="env-fc-pill" id="env-rain-eta">No weather data</span>
+      <div class="env-fc-list" id="env-fc-list"></div>
+    </div>
+
+    <div class="env-group env-g">
+      <span class="env-tag">G-FORCE</span>
+      <svg class="g-meter" id="g-meter" viewBox="-20 -20 40 40" width="24" height="24" aria-hidden="true">
+        <circle cx="0" cy="0" r="17" class="gm-ring" />
+        <line x1="-17" y1="0" x2="17" y2="0" class="gm-axis" />
+        <line x1="0" y1="-17" x2="0" y2="17" class="gm-axis" />
+        <circle id="g-dot" cx="0" cy="0" r="4" class="gm-dot" />
+      </svg>
+      <span class="env-kv">LAT <b id="env-g-lat">0.00G</b></span>
+      <span class="env-kv">LON <b id="env-g-lon">0.00G</b></span>
+      <span class="env-kv env-g-vert-wrap">VERT <b id="env-g-vert">0.00G</b></span>
+    </div>
+
+    <div class="env-group env-time">
+      <span class="env-tag">TIME</span>
+      <span class="env-kv" id="env-session-lbl">SESSION <b id="env-time-left">-</b></span>
+      <span class="env-kv">LAP <b id="env-lap-prog">-</b></span>
+      <span class="env-clock" id="env-clock">--:--:--</span>
+    </div>
+  </section>
+
+  <div id="alert-strip" class="alert-bar hidden" role="status">
+    <span class="alert-label" id="alert-label">TRACK</span>
+    <span id="alert-text"></span>
+  </div>
+
+  <video id="nosleep-vid" src="/keepalive.mp4" loop muted playsinline autoplay preload="auto" aria-hidden="true"
+    style="position:fixed;bottom:0;right:0;width:4px;height:4px;opacity:0.01;pointer-events:none;z-index:-1"></video>
+
+  <main class="hud" id="hud">
+
+    <!-- LAP: position, lap time, delta, sectors -->
+    <section class="p p-lap" aria-label="Position and lap">
+      <div class="lap-top">
+        <div class="pos-box"><span class="pos-big" id="v-pos">P-</span><span class="pos-sub" id="v-pos-grid">-</span></div>
+        <div class="lap-box">
+          <span class="lbl lap-lbl">LAP <b id="v-lap-num">0</b></span>
+          <span class="lap-time" id="v-cur-lap">0:00.000</span>
+        </div>
+      </div>
+      <div class="delta-row">
+        <span class="delta-val" id="v-delta">+0.000</span>
+        <div class="delta-track"><div class="delta-center"></div><div id="delta-bar" class="delta-fill"></div></div>
+        <span class="delta-pred" id="v-pred-lap">Est -</span>
+      </div>
+      <div class="lap-times">
+        <div><span class="lbl">LAST</span><b id="v-last-lap">-</b></div>
+        <div><span class="lbl">BEST</span><b id="v-best-lap">-</b></div>
+        <div class="lt-fl"><span class="lbl">SESSION FL</span><b id="v-sess-fl">-</b></div>
+        <span class="tac-badge" id="v-tac-badge">PACE</span>
+      </div>
+      <div class="sectors">
+        <div class="sec-box" id="sec-1"><span class="lbl">S1</span><b id="v-s1">-</b></div>
+        <div class="sec-box" id="sec-2"><span class="lbl">S2</span><b id="v-s2">-</b></div>
+        <div class="sec-box" id="sec-3"><span class="lbl">S3</span><b id="v-s3">-</b></div>
+      </div>
+    </section>
+
+    <!-- DIAL: rpm ring, gear, speed -->
+    <section class="p p-dial" aria-label="Tachometer">
+      <div class="dial-wrap">
+        <div class="pedal pedal-brk" aria-label="Brake"><div class="pedal-fill" id="pedal-brk"></div></div>
+        <svg class="dial" id="dial" viewBox="0 0 300 290" role="img" aria-label="RPM, gear and speed">
+          <path class="dial-track" d="M 59.49 240.51 A 128 128 0 1 1 240.51 240.51" pathLength="100" />
+          <path id="rpm-arc" class="dial-arc" d="M 59.49 240.51 A 128 128 0 1 1 240.51 240.51" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" />
+          <text x="150" y="136" text-anchor="middle" id="g-gear" class="dial-gear">N</text>
+          <text x="150" y="200" text-anchor="middle" id="g-spd" class="dial-spd">0</text>
+          <text x="150" y="220" text-anchor="middle" class="dial-unit">KM/H</text>
+          <text x="150" y="266" text-anchor="middle" class="dial-rpm"><tspan id="g-rpm">0</tspan><tspan class="dial-unit" dx="5">RPM</tspan></text>
+        </svg>
+        <div class="pedal pedal-thr" aria-label="Throttle"><div class="pedal-fill" id="pedal-thr"></div></div>
+      </div>
+      <div class="dial-chips">
+        <span class="chip" id="chip-drs">DRS</span>
+        <span class="chip" id="chip-ers">ERS</span>
+        <span class="chip" id="chip-lim">PIT LIM</span>
+        <span class="chip dial-extra" id="chip-sugg">SUG -</span>
+      </div>
+    </section>
+
+    <!-- DUEL: car ahead / behind -->
+    <section class="p p-duel" aria-label="Rivals">
+      <div class="duel" id="duel-ahead">
+        <span class="lbl">AHEAD</span>
+        <b class="duel-name" id="v-ahead-name">-</b>
+        <span class="duel-gap" id="v-ahead-gap">-</span>
+        <span class="duel-meta" id="v-ahead-meta"></span>
+        <span class="duel-trend" id="v-ahead-trend"></span>
+      </div>
+      <div class="duel" id="duel-behind">
+        <span class="lbl">BEHIND</span>
+        <b class="duel-name" id="v-behind-name">-</b>
+        <span class="duel-gap" id="v-behind-gap">-</span>
+        <span class="duel-meta" id="v-behind-meta"></span>
+        <span class="duel-trend" id="v-behind-trend"></span>
+      </div>
+    </section>
+
+    <!-- TOWER / STANDINGS -->
+    <section class="p p-tower" aria-label="Standings">
+      <div class="p-head">
+        <span class="p-title">STANDINGS</span>
+        <div class="tw-tabs" id="tw-tabs" role="tablist" aria-label="Timing filter">
+          <button type="button" class="tw-tab active" data-tab="all">ALL</button>
+          <button type="button" class="tw-tab" data-tab="fastest">FASTEST</button>
+          <button type="button" class="tw-tab" data-tab="sectors">SECTORS</button>
+          <button type="button" class="tw-tab" data-tab="pitpen">PIT/PEN</button>
+          <button type="button" class="tw-tab" data-tab="top10">TOP 10</button>
+          <button type="button" class="tw-tab" data-tab="rivals">RIVALS</button>
+        </div>
+        <button id="b-tower-mode" class="mini-btn" type="button" title="Interval / Gap / Best / Last">INT</button>
+      </div>
+      <div class="tw-colhead hidden" id="tw-colhead"></div>
+      <div class="tw-list" id="tower-body">
+        <div class="tw-empty">Waiting for timing...</div>
+      </div>
+    </section>
+
+    <!-- MAP: Interactive Zoom/Pan/Click -->
+    <section class="p p-map" aria-label="Circuit map">
+      <div class="p-head">
+        <span class="p-title" id="map-title">MAP</span>
+        <span class="p-sub" id="v-map-pct">0%</span>
+        <div class="map-tools" aria-label="Map controls">
+          <button id="b-map-zout" class="mini-btn" type="button" title="Zoom out">-</button>
+          <button id="b-map-reset" class="mini-btn" type="button" title="Reset view (Double-click map)">1.0x</button>
+          <button id="b-map-zin" class="mini-btn" type="button" title="Zoom in">+</button>
+          <button id="b-map-follow" class="mini-btn" type="button" title="Center on player car">Follow</button>
+          <button id="b-map-layers" class="mini-btn active" type="button" title="Toggle turns & sector markers">Labels</button>
+          <button id="b-map-rot" class="mini-btn" type="button" title="North-Up / Car-Up">North-Up</button>
+        </div>
+      </div>
+      <div class="map-wrap" id="map-wrap">
+        <canvas id="radar" width="360" height="190" tabindex="0" aria-label="Interactive circuit map. Scroll to zoom, drag to pan, click any car to inspect."></canvas>
+        <div id="map-tip" class="map-tip hidden" role="status"></div>
+      </div>
+      <div class="corner-strip" id="next-corner-box">
+        <b id="nc-turn">T-</b>
+        <span id="nc-dir">-</span>
+        <span id="nc-dist">-</span>
+        <span id="nc-brake">-</span>
+        <span id="nc-gear">-</span>
+        <span id="nc-apex">-</span>
+        <span id="nc-delta">-</span>
+      </div>
+    </section>
+
+    <!-- CAR: 16+ zone interactive cutaway + tyre pods + full car detail deck -->
+    <section class="p p-car" aria-label="Car condition">
+      <div class="car-main-wrap">
+        <div class="car-grid">
+          <div class="tcard" id="pod-fl"><div class="tc-top"><i class="tc-dot" id="c-fl"></i><b>FL</b><span class="tc-wear" id="w-fl">0%</span></div><div class="tc-line tc-temp" id="t-fl">-</div><div class="tc-line tc-sec" id="p-fl">-</div><div class="tc-line tc-sec" id="b-fl">-</div><div class="tc-line tc-extra" id="x-fl">-</div><div class="tc-bar"><div id="wb-fl"></div></div></div>
+
+          <svg class="car-svg" id="f1-car-svg" viewBox="0 0 220 380" role="img" aria-label="F1 2020 interactive car condition diagram">
+            <g id="svg-bodygroup">
+              <!-- Front Wing L / R & Nose Cone -->
+              <path id="svg-flw" data-part="flw" d="M 14 20 H 104 V 38 H 20 Q 12 38 14 20 Z" class="part clickable-part" tabindex="0" />
+              <path id="svg-frw" data-part="frw" d="M 116 20 H 206 Q 208 38 200 38 H 116 Z" class="part clickable-part" tabindex="0" />
+              <path id="svg-nose" data-part="nose" class="part clickable-part" d="M 101 18 H 119 L 122 108 H 98 Z" tabindex="0" />
+              <!-- Front Suspension Arms -->
+              <g id="svg-fsusp" data-part="fsusp" class="susp-grp clickable-part" tabindex="0">
+                <line class="axle" x1="50" y1="84" x2="100" y2="94" />
+                <line class="axle" x1="170" y1="84" x2="120" y2="94" />
+                <line class="axle" x1="50" y1="98" x2="100" y2="104" />
+                <line class="axle" x1="170" y1="98" x2="120" y2="104" />
+              </g>
+              <!-- Chassis / Sidepods / Floor -->
+              <path class="body" d="M 88 108 Q 62 152 68 232 L 78 260 H 142 L 152 232 Q 158 152 132 108 Z" />
+              <!-- Cooling / Sidepod Radiators -->
+              <rect id="svg-cool-l" data-part="cooling" class="part clickable-part" x="72" y="152" width="14" height="58" rx="4" tabindex="0" />
+              <rect id="svg-cool-r" data-part="cooling" class="part clickable-part" x="134" y="152" width="14" height="58" rx="4" tabindex="0" />
+              <!-- Cockpit & Halo -->
+              <ellipse class="cockpit" cx="110" cy="148" rx="12" ry="19" />
+              <path class="halo" d="M 100 140 Q 110 126 120 140" />
+              <!-- Fuel Cell -->
+              <rect id="svg-fuel" data-part="fuel" class="part clickable-part" x="97" y="168" width="26" height="24" rx="4" tabindex="0" />
+              <!-- ICE Power Unit -->
+              <rect id="svg-eng" data-part="engine" class="part clickable-part" x="98" y="194" width="24" height="48" rx="6" tabindex="0" />
+              <!-- ERS Battery & MGU-K/H -->
+              <rect id="svg-ers" data-part="ers" class="part clickable-part" x="90" y="204" width="7" height="32" rx="2" tabindex="0" />
+              <rect id="svg-mgu" data-part="ers" class="part clickable-part" x="123" y="204" width="7" height="32" rx="2" tabindex="0" />
+              <!-- Gearbox & Diff -->
+              <rect id="svg-gbx" data-part="gearbox" class="part clickable-part" x="98" y="246" width="24" height="44" rx="5" tabindex="0" />
+              <!-- Rear Suspension -->
+              <g id="svg-rsusp" data-part="rsusp" class="susp-grp clickable-part" tabindex="0">
+                <line class="axle" x1="50" y1="264" x2="100" y2="256" />
+                <line class="axle" x1="170" y1="264" x2="120" y2="256" />
+                <line class="axle" x1="50" y1="282" x2="100" y2="286" />
+                <line class="axle" x1="170" y1="282" x2="120" y2="286" />
+              </g>
+              <!-- Diffuser / Floor Exit -->
+              <path id="svg-diff" data-part="diff" class="part clickable-part" d="M 82 294 H 138 L 146 318 H 74 Z" tabindex="0" />
+              <!-- Rear Wing & DRS Flap -->
+              <rect id="svg-drs-flap" data-part="drs" class="drs-flap clickable-part" x="44" y="324" width="132" height="9" rx="2" tabindex="0" />
+              <rect id="svg-rw" data-part="rw" class="part clickable-part" x="42" y="336" width="136" height="20" rx="4" tabindex="0" />
+            </g>
+            <g id="svg-tyres">
+              <rect class="brk clickable-part" id="svg-brk-fl" data-part="brk_fl" x="48" y="72" width="7" height="30" rx="2" tabindex="0" />
+              <rect class="brk clickable-part" id="svg-brk-fr" data-part="brk_fr" x="165" y="72" width="7" height="30" rx="2" tabindex="0" />
+              <rect class="brk clickable-part" id="svg-brk-rl" x="48" y="252" data-part="brk_rl" width="7" height="34" rx="2" tabindex="0" />
+              <rect class="brk clickable-part" id="svg-brk-rr" x="165" y="252" data-part="brk_rr" width="7" height="34" rx="2" tabindex="0" />
+
+              <rect class="tyre clickable-part" id="svg-t-fl" data-part="tyre_fl" x="12" y="58" width="34" height="58" rx="8" tabindex="0" />
+              <rect class="tyre clickable-part" id="svg-t-fr" data-part="tyre_fr" x="174" y="58" width="34" height="58" rx="8" tabindex="0" />
+              <rect class="tyre clickable-part" id="svg-t-rl" data-part="tyre_rl" x="8" y="236" width="38" height="66" rx="9" tabindex="0" />
+              <rect class="tyre clickable-part" id="svg-t-rr" data-part="tyre_rr" x="174" y="236" width="38" height="66" rx="9" tabindex="0" />
+
+              <rect class="tyre-wear" id="svg-w-fl" x="12" y="58" width="34" height="0" rx="8" />
+              <rect class="tyre-wear" id="svg-w-fr" x="174" y="58" width="34" height="0" rx="8" />
+              <rect class="tyre-wear" id="svg-w-rl" x="8" y="236" width="38" height="0" rx="9" />
+              <rect class="tyre-wear" id="svg-w-rr" x="174" y="236" width="38" height="0" rx="9" />
+
+              <text class="tyre-lbl" id="svg-c-fl" x="29" y="91" text-anchor="middle">-</text>
+              <text class="tyre-lbl" id="svg-c-fr" x="191" y="91" text-anchor="middle">-</text>
+              <text class="tyre-lbl" id="svg-c-rl" x="27" y="273" text-anchor="middle">-</text>
+              <text class="tyre-lbl" id="svg-c-rr" x="193" y="273" text-anchor="middle">-</text>
+            </g>
+            <path id="spot-l" class="spot-arc" d="M 4 150 Q -2 190 4 230" />
+            <path id="spot-r" class="spot-arc" d="M 216 150 Q 222 190 216 230" />
+          </svg>
+
+          <div class="tcard" id="pod-fr"><div class="tc-top"><i class="tc-dot" id="c-fr"></i><b>FR</b><span class="tc-wear" id="w-fr">0%</span></div><div class="tc-line tc-temp" id="t-fr">-</div><div class="tc-line tc-sec" id="p-fr">-</div><div class="tc-line tc-sec" id="b-fr">-</div><div class="tc-line tc-extra" id="x-fr">-</div><div class="tc-bar"><div id="wb-fr"></div></div></div>
+          <div class="tcard" id="pod-rl"><div class="tc-top"><i class="tc-dot" id="c-rl"></i><b>RL</b><span class="tc-wear" id="w-rl">0%</span></div><div class="tc-line tc-temp" id="t-rl">-</div><div class="tc-line tc-sec" id="p-rl">-</div><div class="tc-line tc-sec" id="b-rl">-</div><div class="tc-line tc-extra" id="x-rl">-</div><div class="tc-bar"><div id="wb-rl"></div></div></div>
+          <div class="tcard" id="pod-rr"><div class="tc-top"><i class="tc-dot" id="c-rr"></i><b>RR</b><span class="tc-wear" id="w-rr">0%</span></div><div class="tc-line tc-temp" id="t-rr">-</div><div class="tc-line tc-sec" id="p-rr">-</div><div class="tc-line tc-sec" id="b-rr">-</div><div class="tc-line tc-extra" id="x-rr">-</div><div class="tc-bar"><div id="wb-rr"></div></div></div>
+        </div>
+
+        <!-- Detailed 16+ Part Component Matrix (shown prominently in Car layout) -->
+        <div class="car-parts-panel" id="car-parts-panel">
+          <div class="car-part-focus" id="car-part-focus">Click any component on the car to inspect live telemetry</div>
+          <div class="car-parts-grid" id="car-parts-grid"></div>
+        </div>
+      </div>
+
+      <div class="car-foot">
+        <span class="comp-pill" id="car-comp-pill">-</span>
+        <span class="car-foot-txt" id="car-engine-txt">-</span>
+      </div>
+    </section>
+
+    <!-- CAR FULL SPECS & SETUP (Car layout only) -->
+    <section class="p p-carspecs" aria-label="Full vehicle telemetry and setup">
+      <div class="p-head">
+        <span class="p-title">VEHICLE SYSTEMS &amp; SETUP</span>
+        <span class="p-sub" id="cs-setup-badge">SETUP: AWAITING</span>
+      </div>
+      <div class="cs-grid" id="car-specs-grid">
+        <div class="cs-card">
+          <span class="lbl">POWERTRAIN &amp; CONTROLS</span>
+          <div class="cs-rows" id="cs-powertrain"></div>
+        </div>
+        <div class="cs-card">
+          <span class="lbl">ERS &amp; FUEL SYSTEM</span>
+          <div class="cs-rows" id="cs-ers-fuel"></div>
+        </div>
+        <div class="cs-card">
+          <span class="lbl">CHASSIS MOTION &amp; SUSPENSION</span>
+          <div class="cs-rows" id="cs-motion"></div>
+        </div>
+        <div class="cs-card">
+          <span class="lbl">CAR SETUP</span>
+          <div class="cs-rows" id="cs-setup"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STRATEGY: pit, fuel, ERS -->
+    <section class="p p-strat" aria-label="Strategy">
+      <div class="st-item st-pit">
+        <span class="lbl">PIT WINDOW</span>
+        <b id="v-pit-window-big">-</b>
+        <span class="st-sub" id="v-pit-target-comp">-</span>
+      </div>
+      <div class="st-item">
+        <span class="lbl">FUEL</span>
+        <b id="v-fuel-big">0.0</b>
+        <span class="st-sub" id="v-fuel-unit">-</span>
+        <div class="meter"><div id="meter-fuel"></div></div>
+      </div>
+      <div class="st-item">
+        <span class="lbl">ERS <em id="v-ers-mode">-</em></span>
+        <b id="v-ers-pct">0%</b>
+        <span class="st-sub" id="v-ers-mj">-</span>
+        <div class="meter"><div id="meter-ers"></div></div>
+      </div>
+      <div class="st-item st-rejoin">
+        <span class="lbl">REJOIN</span>
+        <span class="st-sub strong" id="rejoin-pill">-</span>
+        <span class="st-sub" id="v-clock">-</span>
+      </div>
+    </section>
+
+    <!-- INTEGRATED TEAM RADIO PANEL (Non-overlapping, inside grid) -->
+    <section class="p p-radio" aria-label="Team radio feed">
+      <div class="p-head">
+        <span class="p-title">TEAM RADIO</span>
+        <span class="p-sub" id="radio-eng-lbl">Ryan UK</span>
+      </div>
+      <div class="radio-log" id="radio-feed" aria-live="polite">
+        <div class="rf-empty">Standing by for pit-wall radio...</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Ask engineer -->
+  <form id="ask-form" class="ask-bar">
+    <button id="b-ptt" class="ptt-btn" type="button" title="Hold to talk, quick tap to toggle">HOLD MIC</button>
+    <input id="q-in" type="text" placeholder="Ask your engineer (ID / EN) - e.g. info lengkap Hamilton, kondisi mobil, aman ga?" autocomplete="off" />
+    <button class="send-btn" type="submit">Send</button>
+  </form>
+  <div class="hidden" aria-hidden="true">
+    <span id="hud-mic-name"></span><span id="hud-vu-fill"></span><span id="hud-vu-db"></span>
+  </div>
+
+  <!-- DRIVER DETAIL INSPECTOR MODAL -->
+  <div id="drv-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+  <section id="drv-modal" class="drv-modal hidden" role="dialog" aria-modal="true" aria-labelledby="dm-name">
+    <div class="dm-head">
+      <div class="dm-id">
+        <span class="dm-pos" id="dm-pos">P-</span>
+        <span class="dm-bar" id="dm-bar"></span>
+        <div>
+          <h2 id="dm-name">Driver</h2>
+          <p class="dm-sub" id="dm-team">-</p>
+        </div>
+      </div>
+      <button id="b-dm-close" class="tb-btn" type="button" aria-label="Close Driver Inspector">Close (Esc)</button>
+    </div>
+    <div class="dm-body" id="dm-body"></div>
+    <div class="dm-actions">
+      <button id="b-dm-chat" class="tb-btn active" type="button">Ask Engineer in Chat</button>
+      <button id="b-dm-voice" class="tb-btn" type="button">Speak Radio Report</button>
+    </div>
+  </section>
+
+  <!-- SLIDE-OVER COMMAND CENTER DRAWER -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside id="cmd-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-label="Pit-Wall Control Center">
+    <div class="drawer-head">
+      <div>
+        <h2>PIT-WALL CONTROL CENTER</h2>
+        <p class="drawer-sub">Configure features, audio devices, APIs, corners, and history</p>
+      </div>
+      <button id="b-drawer-close" class="tb-btn" type="button" aria-label="Close Control Center">Close (Esc)</button>
+    </div>
+
+    <nav class="drawer-tabs" role="tablist">
+      <button class="dtab active" data-tab="features" type="button" role="tab">Features</button>
+      <button class="dtab" data-tab="audio" type="button" role="tab">Mic &amp; Audio</button>
+      <button class="dtab" data-tab="apis" type="button" role="tab">APIs &amp; LLMs</button>
+      <button class="dtab" data-tab="corners" type="button" role="tab">Corners</button>
+      <button class="dtab" data-tab="history" type="button" role="tab">History</button>
+      <button class="dtab" data-tab="devices" type="button" role="tab">Tablet &amp; QR</button>
+    </nav>
+
+    <div class="drawer-body">
+
+      <!-- TAB 1: FEATURES -->
+      <section class="tab-pane active" id="tab-features">
+        <div class="toggle-grid">
+          <label class="tog-row"><input type="checkbox" id="f-radio-master" /><span><b>Master Voice Radio</b><small>Speak engineer replies and callouts over headset</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-radio-fx" /><span><b>FIA Tetra Radio EQ</b><small>Bandpass filter, broadcast compression, and Riedel squelch chirps</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-spotter" /><span><b>Car Left / Right Spotter</b><small>Proximity alerts for wheel-to-wheel battles</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-corner-callouts" /><span><b>Corner-by-Corner Voice Guide</b><small>Call braking distance, target gear, and apex speed before turns</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-pit-strategy" /><span><b>Pit Strategy &amp; Undercut Alerts</b><small>Pit window openings, wing damage box calls, and wet crossovers</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-tyre-wear" /><span><b>Tyre Temp, Wear &amp; Lockup Alerts</b><small>Overheating core temps, critical wear, and lockups</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-fuel-ers" /><span><b>Fuel &amp; ERS Alerts</b><small>Fuel deficit warnings and battery strategy</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-damage" /><span><b>Damage &amp; Puncture Alerts</b><small>Immediate alert for wing damage, punctures, or DRS fault</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-sc-vsc" /><span><b>Safety Car / VSC Delta</b><small>Alert when VSC delta goes negative or SC deploys</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-rival-pit" /><span><b>Rival Pit &amp; Penalty Alerts</b><small>Notify when nearby rivals box or take time penalties</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-hazards" /><span><b>Track Hazards &amp; Yellow Flags</b><small>Yellow zones and verified stopped cars (out-lap spam filtered)</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-lap-brief" /><span><b>Periodic Pit Briefing (Zero-Token)</b><small>Automatic telemetry check-ins every 2 to 4 race laps and milestones</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-position-updates" /><span><b>All-Position, Quali &amp; Telemetry Audio</b><small>Coaching for P1-P22, Quali/Practice runs, sectors, and starts</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-map-rot" /><span><b>Rotate 2D Map With Car</b><small>Heading-up navigation map instead of fixed North-Up</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-remote-mic" /><span><b>Allow Tablet / LAN Mic &amp; Chat</b><small>Disable to lock external browser devices to View-Only Spectator</small></span></label>
+          <label class="tog-row"><input type="checkbox" id="f-tray-close" /><span><b>Minimize to Tray on Window Close</b><small>Drop WebView into ~15 MB Low-RAM background mode when closing window</small></span></label>
+        </div>
+
+        <div class="range-row">
+          <label for="f-corner-lead">Corner Callout Lead Distance: <b id="lbl-corner-lead">130 m</b></label>
+          <input type="range" id="f-corner-lead" min="80" max="200" step="5" value="130" />
+        </div>
+
+        <div class="drawer-actions">
+          <button id="b-save-features" class="save-btn" type="button">Save Features</button>
+          <span class="save-msg" id="msg-features"></span>
+        </div>
+      </section>
+
+      <!-- TAB 2: MIC & AUDIO -->
+      <section class="tab-pane" id="tab-audio">
+        <div class="form-grid">
+          <div class="fld full">
+            <label for="a-input-dev">Input Microphone (WASAPI)</label>
+            <div class="row-inline">
+              <select id="a-input-dev"></select>
+              <button id="b-refresh-devs" class="tb-btn" type="button">Refresh</button>
+            </div>
+          </div>
+
+          <div class="fld full">
+            <label>Live Mic Signal &amp; 3-Second STT Verification</label>
+            <div class="mic-test-box">
+              <div class="vu-bar big"><div id="set-vu-fill" class="vu-fill"></div></div>
+              <span id="set-vu-db">-96 dB</span>
+              <button id="b-test-mic" class="tb-btn accent" type="button">Record 3s Mic &amp; STT Test</button>
+            </div>
+            <div id="mic-test-out" class="diag-box">Click Record 3s Mic &amp; STT Test and speak clearly (Indonesian or English) to verify mic level and transcription.</div>
+          </div>
+
+          <div class="fld">
+            <label for="a-cap-mode">Capture Mode</label>
+            <select id="a-cap-mode">
+              <option value="ptt">Push-to-Talk (Hotkey + Hold Mic)</option>
+              <option value="vad">Hands-Free Open Mic (VAD)</option>
+            </select>
+          </div>
+
+          <div class="fld">
+            <label for="a-ptt-key">PTT Hotkey Bind</label>
+            <select id="a-ptt-key">
+              <option value="86,120">V or F9 (Default)</option>
+              <option value="86">V Key only</option>
+              <option value="120">F9 Key only</option>
+              <option value="119">F8 Key</option>
+              <option value="192">Tilde / Grave (~)</option>
+              <option value="165">Right Alt</option>
+            </select>
+          </div>
+
+          <div class="fld">
+            <label for="a-preamp">Mic Preamp Gain: <b id="lbl-preamp">+9 dB</b></label>
+            <input type="range" id="a-preamp" min="0" max="24" step="1" value="9" />
+          </div>
+
+          <div class="fld">
+            <label for="a-vad">Open-Mic VAD Squelch: <b id="lbl-vad">-34 dB</b></label>
+            <input type="range" id="a-vad" min="-50" max="-14" step="1" value="-34" />
+          </div>
+
+          <div class="fld">
+            <label for="a-hang">Anti-Cutoff Hang-Time: <b id="lbl-hang">700 ms</b></label>
+            <input type="range" id="a-hang" min="350" max="1200" step="50" value="700" />
+          </div>
+
+          <div class="fld">
+            <label for="a-stt-engine">Speech Recognition Engine</label>
+            <select id="a-stt-engine">
+              <option value="auto">Auto (Whisper API if set, else Google ID+EN)</option>
+              <option value="google_free">Free Google Bilingual (ID + EN)</option>
+              <option value="whisper_api">Whisper API (/v1/audio/transcriptions)</option>
+            </select>
+          </div>
+
+          <div class="fld">
+            <label for="a-stt-lang">Spoken Language</label>
+            <select id="a-stt-lang">
+              <option value="auto">Auto Bilingual (Indonesian + English)</option>
+              <option value="id-ID">Indonesian Only (id-ID)</option>
+              <option value="en-GB">British English Only (en-GB)</option>
+            </select>
+          </div>
+
+          <div class="fld">
+            <label for="a-whisper-model">Whisper Model (Optional)</label>
+            <input type="text" id="a-whisper-model" placeholder="whisper-large-v3-turbo" />
+          </div>
+
+          <div class="fld full">
+            <label for="a-whisper-url">Whisper API Base URL (Optional, e.g. Groq / OpenAI / Local)</label>
+            <input type="text" id="a-whisper-url" placeholder="https://api.groq.com/openai/v1" />
+          </div>
+
+          <div class="fld full">
+            <label for="a-whisper-key">Whisper API Key (Optional)</label>
+            <input type="password" id="a-whisper-key" placeholder="Leave empty if using Free Google Bilingual STT" />
+          </div>
+
+          <div class="fld full">
+            <label for="a-output-dev">Output Speaker / Headset (WASAPI)</label>
+            <div class="row-inline">
+              <select id="a-output-dev"></select>
+              <button id="b-test-beep" class="tb-btn" type="button">Test Beep</button>
+              <button id="b-test-voice" class="tb-btn" type="button">Test Ryan UK</button>
+            </div>
+          </div>
+
+          <div class="fld">
+            <label for="a-tts-vol">Radio Speech Volume: <b id="lbl-tts-vol">100%</b></label>
+            <input type="range" id="a-tts-vol" min="0" max="150" step="5" value="100" />
+          </div>
+
+          <div class="fld">
+            <label for="a-alert-vol">Alert Chirp Volume: <b id="lbl-alert-vol">85%</b></label>
+            <input type="range" id="a-alert-vol" min="0" max="150" step="5" value="85" />
+          </div>
+        </div>
+
+        <div class="drawer-actions">
+          <button id="b-save-audio" class="save-btn" type="button">Save Audio Settings</button>
+          <span class="save-msg" id="msg-audio"></span>
+        </div>
+      </section>
+
+      <!-- TAB 3: APIs & LLMs -->
+      <section class="tab-pane" id="tab-apis">
+        <div class="pane-toolbar">
+          <p class="hint">OpenAI-compatible providers tried in priority order for strategy analysis. Instant telemetry answers still run locally in under 1 ms.</p>
+          <button id="b-add-router" class="tb-btn accent" type="button">+ Add Provider</button>
+        </div>
+        <div id="routers-list" class="routers-list"></div>
+        <div class="drawer-actions">
+          <button id="b-save-apis" class="save-btn" type="button">Save Providers</button>
+          <span class="save-msg" id="msg-apis"></span>
+        </div>
+      </section>
+
+      <!-- TAB 4: CORNERS -->
+      <section class="tab-pane" id="tab-corners">
+        <div class="pane-toolbar">
+          <p class="hint">Turns are automatically mapped from your circuit spline and refined as you drive clean laps.</p>
+          <div class="row-inline">
+            <button id="b-refresh-corners" class="tb-btn" type="button">Refresh</button>
+            <button id="b-reset-corners" class="tb-btn danger" type="button">Reset Track Corners</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-tbl">
+            <thead>
+              <tr>
+                <th>TURN</th>
+                <th>DIR</th>
+                <th>SEC</th>
+                <th>BRAKE AT</th>
+                <th>GEAR</th>
+                <th>REF APEX</th>
+                <th>LAST</th>
+                <th>DELTA</th>
+                <th>VOICE</th>
+              </tr>
+            </thead>
+            <tbody id="corners-body">
+              <tr><td colspan="9" class="empty-cell">No corners mapped yet. Drive onto the circuit to map turns.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 5: HISTORY -->
+      <section class="tab-pane" id="tab-history">
+        <div class="pane-toolbar">
+          <div class="row-inline">
+            <button class="hist-sub active" data-hkind="radio" type="button">Radio Log</button>
+            <button class="hist-sub" data-hkind="laps" type="button">Lap Telemetry</button>
+            <button class="hist-sub" data-hkind="diag" type="button">Diagnostics</button>
+          </div>
+          <div class="row-inline">
+            <button id="b-refresh-hist" class="tb-btn" type="button">Refresh</button>
+            <button id="b-clear-hist" class="tb-btn danger" type="button">Clear All</button>
+          </div>
+        </div>
+        <div id="hist-content" class="hist-content"></div>
+      </section>
+
+      <!-- TAB 6: DEVICES & QR -->
+      <section class="tab-pane" id="tab-devices">
+        <div class="devices-grid">
+          <div class="qr-card">
+            <img id="qr-img" src="/qr.svg" alt="Pit-Wall Browser QR Code" width="220" height="220" />
+            <p class="hint">Scan with your tablet or phone on the same Wi-Fi or Tailscale network.</p>
+          </div>
+          <div class="urls-card">
+            <h3>Active Pit-Wall Addresses</h3>
+            <ul id="urls-list" class="urls-list"></ul>
+            <div class="form-grid compact">
+              <div class="fld">
+                <label for="s-udp-port">F1 2020 UDP Port (restart to apply)</label>
+                <input type="number" id="s-udp-port" min="1024" max="65535" value="20777" />
+              </div>
+              <div class="fld">
+                <label for="s-web-port">Browser HUD Port (restart to apply)</label>
+                <input type="number" id="s-web-port" min="1024" max="65535" value="8765" />
+              </div>
+            </div>
+            <div class="drawer-actions">
+              <button id="b-save-ports" class="save-btn" type="button">Save Ports</button>
+              <span class="save-msg" id="msg-ports"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </aside>
+<script src="/app.js"></script>
+</body>
+</html>

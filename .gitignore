@@ -1,0 +1,33 @@
+# Rust build artifacts
+/target/
+
+# Release binaries & portable packages
+/dist/
+*.exe
+*.dll
+*.pdb
+
+# WebView2 runtime cache
+*.WebView2/
+EBWebView/
+
+# Local secrets & user runtime data (NEVER commit API keys!)
+/data/config.json
+/data/*.json
+!/data/config.example.json
+/data/history/
+/data/tracks/
+.env
+.env.*
+*.key
+*.pem
+*.secret
+*.log
+
+# OS & editor files
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.swp

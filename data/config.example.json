@@ -1,0 +1,54 @@
+{
+  "udp_port": 20777,
+  "web_port": 8765,
+  "routers": [
+    {
+      "id": "local-openai-compatible",
+      "name": "Local OpenAI-Compatible Endpoint",
+      "base_url": "http://127.0.0.1:20128/v1",
+      "api_key": "",
+      "model": "meta-llama/llama-3.3-70b-instruct",
+      "role": "fast",
+      "enabled": false,
+      "timeout_ms": 4500
+    }
+  ],
+  "audio": {
+    "input_device": "",
+    "output_device": "",
+    "capture_mode": "ptt",
+    "ptt_key_codes": [86, 120],
+    "preamp_gain_db": 9.0,
+    "vad_threshold_db": -34.0,
+    "hang_ms": 700,
+    "pre_roll_ms": 300,
+    "stt_engine": "auto",
+    "whisper_base_url": "",
+    "whisper_api_key": "",
+    "whisper_model": "whisper-large-v3-turbo",
+    "stt_primary_lang": "auto",
+    "tts_volume": 1.0,
+    "alert_volume": 0.85,
+    "radio_fx": true,
+    "tts_rate_pct": 6,
+    "tts_pitch_hz": -2
+  },
+  "features": {
+    "radio_master": true,
+    "spotter": true,
+    "corner_callouts": false,
+    "corner_lead_m": 130.0,
+    "pit_strategy": true,
+    "tyre_temp_wear": true,
+    "fuel_ers_alerts": true,
+    "damage_alerts": true,
+    "sc_vsc_delta": true,
+    "rival_pit_penalties": true,
+    "lap_ai_briefing": true,
+    "position_race_updates": true,
+    "track_hazards": true,
+    "allow_remote_mic_chat": true,
+    "map_rotate_with_car": false,
+    "low_ram_tray_on_close": true
+  }
+}

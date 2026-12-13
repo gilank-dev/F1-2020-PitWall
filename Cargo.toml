@@ -1,0 +1,38 @@
+[package]
+name = "f1-2020-pitwall"
+version = "1.0.0"
+edition = "2024"
+description = "Ultra-low-RAM Rust F1 2020 AI Race Engineer Desktop App & 20 Hz Browser Pit-Wall HUD"
+
+[[bin]]
+name = "F1-PitWall"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws"] }
+chrono = { version = "0.4", features = ["clock"] }
+cpal = "0.18"
+futures-util = "0.3"
+hound = "3.5"
+local-ip-address = "0.6"
+qrcode = "0.15"
+rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "multipart", "stream", "blocking"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "pcm", "wav"] }
+tao = "0.38"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
+tray-icon = "0.28"
+urlencoding = "2.1"
+wry = "0.58"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
