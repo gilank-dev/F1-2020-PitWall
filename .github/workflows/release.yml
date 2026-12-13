@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run test suite
+        run: cargo test -- --skip live_ryan_uk_tts
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package portable zip and checksums
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $port = "dist/F1-2020-PitWall-Portable"
+          $zip = "dist/F1-2020-PitWall-$tag-win64.zip"
+          New-Item -ItemType Directory -Path $port -Force | Out-Null
+          Copy-Item "target/release/F1-PitWall.exe", "Install_F1_PitWall.bat", "Uninstall_F1_PitWall.bat", "README.md", "LICENSE", "NOTICE.md" -Destination $port -Force
+          Compress-Archive -Path "$port/*" -DestinationPath $zip -CompressionLevel Optimal -Force
+          $exeHash = (Get-FileHash "$port/F1-PitWall.exe" -Algorithm SHA256).Hash
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          @(
+            "$exeHash  F1-PitWall.exe"
+            "$zipHash  F1-2020-PitWall-$tag-win64.zip"
+          ) | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding UTF8
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/F1-2020-PitWall-${{ github.ref_name }}-win64.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

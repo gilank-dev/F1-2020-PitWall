@@ -140,7 +140,9 @@ pub fn build_router(rt: Arc<PitWallRuntime>, web_port: u16, has_desktop: bool) -
         .route("/corners/toggle", post(post_corner_toggle))
         .route("/corners/reset", post(post_corners_reset))
         .route("/history", get(get_history))
+        .route("/history/export", get(get_history_export))
         .route("/history/clear", post(post_history_clear))
+        .route("/update-check", get(get_update_check))
         .route("/app/hide-tray", post(post_hide_tray))
         .route("/app/fullscreen", post(post_fullscreen))
         .with_state(st)
@@ -751,6 +753,132 @@ async fn post_corners_reset(State(st): State<WebState>) -> Json<serde_json::Valu
 
 async fn get_history(State(st): State<WebState>) -> Json<serde_json::Value> {
     Json(st.rt.history.all_history_snapshot())
+}
+
+#[derive(Deserialize)]
+struct HistoryExportQuery {
+    kind: Option<String>,
+}
+
+fn csv_escape(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+async fn get_history_export(
+    State(st): State<WebState>,
+    axum::extract::Query(q): axum::extract::Query<HistoryExportQuery>,
+) -> Response {
+    let kind = q.kind.unwrap_or_else(|| "laps".into()).to_ascii_lowercase();
+    let snap = st.rt.history.all_history_snapshot();
+    let (key, filename) = match kind.as_str() {
+        "radio" => ("radio", "f1-pitwall-radio.csv"),
+        "diag" => ("diag", "f1-pitwall-diagnostics.csv"),
+        _ => ("laps", "f1-pitwall-laps.csv"),
+    };
+    let arr = snap.get(key).and_then(|v| v.as_array());
+    let mut out = String::new();
+    if let Some(items) = arr {
+        let mut cols: Vec<String> = Vec::new();
+        for item in items {
+            if let Some(obj) = item.as_object() {
+                for k in obj.keys() {
+                    if !cols.contains(k) {
+                        cols.push(k.clone());
+                    }
+                }
+            }
+        }
+        if !cols.is_empty() {
+            out.push_str(&cols.iter().map(|c| csv_escape(c)).collect::<Vec<_>>().join(","));
+            out.push('\n');
+            for item in items {
+                let row = cols
+                    .iter()
+                    .map(|k| {
+                        let val = item.get(k).map(|v| match v {
+                            serde_json::Value::String(s) => s.clone(),
+                            serde_json::Value::Null => String::new(),
+                            other => other.to_string(),
+                        }).unwrap_or_default();
+                        csv_escape(&val)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                out.push_str(&row);
+                out.push('\n');
+            }
+        }
+    }
+    if out.is_empty() {
+        out.push_str("empty\n");
+    }
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/csv; charset=utf-8")
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{filename}\""),
+        )
+        .body(axum::body::Body::from(out))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+fn parse_semver(tag: &str) -> Option<(u32, u32, u32)> {
+    let clean = tag.trim().trim_start_matches('v').trim_start_matches('V');
+    let mut parts = clean.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next().unwrap_or("0").parse().ok()?;
+    let patch_raw = parts.next().unwrap_or("0").split('-').next().unwrap_or("0");
+    let patch = patch_raw.parse().ok()?;
+    Some((major, minor, patch))
+}
+
+async fn get_update_check() -> Json<serde_json::Value> {
+    let current = env!("CARGO_PKG_VERSION");
+    let url = "https://api.github.com/repos/gilank-dev/F1-2020-PitWall/releases/latest";
+    let fallback_page = "https://github.com/gilank-dev/F1-2020-PitWall/releases";
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .user_agent(format!("F1-2020-PitWall/{current}"))
+        .build();
+    let Ok(client) = client else {
+        return Json(serde_json::json!({
+            "ok": false,
+            "current": current,
+            "latest": current,
+            "update_available": false,
+            "url": fallback_page
+        }));
+    };
+    match client.get(url).send().await {
+        Ok(resp) if resp.status().is_success() => {
+            if let Ok(json) = resp.json::<serde_json::Value>().await {
+                let tag = json.get("tag_name").and_then(|v| v.as_str()).unwrap_or(current);
+                let html_url = json.get("html_url").and_then(|v| v.as_str()).unwrap_or(fallback_page);
+                let cur_v = parse_semver(current).unwrap_or((0, 0, 0));
+                let lat_v = parse_semver(tag).unwrap_or(cur_v);
+                return Json(serde_json::json!({
+                    "ok": true,
+                    "current": current,
+                    "latest": tag.trim_start_matches('v').trim_start_matches('V'),
+                    "update_available": lat_v > cur_v,
+                    "url": html_url
+                }));
+            }
+        }
+        _ => {}
+    }
+    Json(serde_json::json!({
+        "ok": false,
+        "current": current,
+        "latest": current,
+        "update_available": false,
+        "url": fallback_page
+    }))
 }
 
 async fn post_history_clear(State(st): State<WebState>) -> Json<serde_json::Value> {

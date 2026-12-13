@@ -18,6 +18,7 @@
       <span class="meta-pill" id="pill-conn">AWAITING UDP</span>
       <span class="meta-pill" id="pill-track">No Circuit</span>
       <span class="meta-pill" id="pill-sc">Normal</span>
+      <a id="update-pill" class="meta-pill update hidden" href="https://github.com/gilank-dev/F1-2020-PitWall/releases" target="_blank" rel="noopener">UPDATE</a>
     </div>
 
     <nav class="layout-switch" id="layout-switch" aria-label="Layout">
@@ -312,6 +313,13 @@
           <span class="lbl">CAR SETUP</span>
           <div class="cs-rows" id="cs-setup"></div>
         </div>
+      </div>
+      <div class="trace-box">
+        <div class="trace-head">
+          <span class="lbl">LIVE TRACE</span>
+          <span class="trace-legend"><i class="tl-spd"></i>SPD <i class="tl-thr"></i>THR <i class="tl-brk"></i>BRK</span>
+        </div>
+        <canvas id="tel-trace" width="480" height="72" aria-label="Live speed, throttle, and brake trace"></canvas>
       </div>
     </section>
 
@@ -608,6 +616,7 @@
           </div>
           <div class="row-inline">
             <button id="b-refresh-hist" class="tb-btn" type="button">Refresh</button>
+            <button id="b-export-hist" class="tb-btn" type="button">Export CSV</button>
             <button id="b-clear-hist" class="tb-btn danger" type="button">Clear All</button>
           </div>
         </div>

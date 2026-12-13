@@ -1,6 +1,6 @@
 [package]
 name = "f1-2020-pitwall"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "Ultra-low-RAM Rust F1 2020 AI Race Engineer Desktop App & 20 Hz Browser Pit-Wall HUD"
 

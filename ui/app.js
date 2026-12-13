@@ -52,6 +52,7 @@ function applyLayout() {
       if (latestState.telemetry) {
         renderCar(latestState.telemetry);
         renderCarSpecs(latestState.telemetry);
+        drawTelemetryTrace(latestState.telemetry);
         drawCircuitMap(latestState.telemetry, latestState.revs);
       }
     }
@@ -227,6 +228,8 @@ function renderState(payload) {
   renderStrategy(t);
   renderCar(t);
   renderCarSpecs(t);
+  pushTraceSample(t);
+  drawTelemetryTrace(t);
   renderTower(payload, t);
 
   setText("v-map-pct", `${t.map_mapped_pct || 0}%`);
@@ -676,6 +679,95 @@ function renderCarSpecs(t) {
     ["Setup Packet", "Drive out on track or open Setup in-game to populate"],
   ]);
 }
+
+/* ---------- Live HiDPI telemetry trace (Speed / Throttle / Brake) ---------- */
+const traceBuf = [];
+const TRACE_MAX = 140;
+
+function pushTraceSample(t) {
+  if (!t || !t.connected) return;
+  traceBuf.push({
+    spd: clamp(num(t.speed_kmh) / 360, 0, 1),
+    thr: clamp(num(t.throttle_pct) / 100, 0, 1),
+    brk: clamp(num(t.brake_pct) / 100, 0, 1),
+  });
+  while (traceBuf.length > TRACE_MAX) traceBuf.shift();
+}
+
+function drawTelemetryTrace(t) {
+  if (effectiveLayout() !== "car") return;
+  const c = $("tel-trace");
+  if (!c) return;
+  const cw = Math.max(80, c.clientWidth || 320);
+  const ch = Math.max(40, c.clientHeight || 64);
+  const dpr = clamp(window.devicePixelRatio || 1, 1, 2.5);
+  const pw = Math.round(cw * dpr);
+  const ph = Math.round(ch * dpr);
+  if (c.width !== pw || c.height !== ph) {
+    c.width = pw;
+    c.height = ph;
+  }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+
+  ctx.strokeStyle = "rgba(255,255,255,0.06)";
+  ctx.lineWidth = 1;
+  [0.25, 0.5, 0.75].forEach((f) => {
+    const y = Math.round(ch * f) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(cw, y);
+    ctx.stroke();
+  });
+
+  if (!traceBuf.length) {
+    ctx.fillStyle = "#7d837a";
+    ctx.font = "10.5px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(t && t.connected ? "Collecting telemetry samples..." : "Awaiting live telemetry...", cw / 2, ch / 2 + 3);
+    return;
+  }
+
+  const drawSeries = (key, color) => {
+    ctx.beginPath();
+    traceBuf.forEach((pt, idx) => {
+      const x = (idx / Math.max(1, TRACE_MAX - 1)) * cw;
+      const y = ch - 3 - pt[key] * (ch - 6);
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  };
+  drawSeries("spd", "#38bdf8");
+  drawSeries("thr", "#22c55e");
+  drawSeries("brk", "#ef4444");
+}
+
+/* ---------- CSV export & non-blocking update check ---------- */
+$("b-export-hist")?.addEventListener("click", () => {
+  const kind = encodeURIComponent(activeHistKind || "laps");
+  window.location.href = `/history/export?kind=${kind}`;
+});
+
+setTimeout(() => {
+  fetch("/update-check")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((info) => {
+      if (info && info.update_available && info.latest) {
+        const pill = $("update-pill");
+        if (pill) {
+          pill.textContent = `UPDATE v${info.latest}`;
+          pill.href = info.url || "https://github.com/gilank-dev/F1-2020-PitWall/releases";
+          pill.classList.remove("hidden");
+        }
+      }
+    })
+    .catch(() => {});
+}, 2500);
 
 /* ---------- TOWER / STANDINGS (Race preserved + Timing multi-column & menu) ---------- */
 function renderTower(payload, t) {
