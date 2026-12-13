@@ -1,0 +1,48 @@
+Copyright (c) 2026 M Gilank Putra Ramadhan (gilank-dev)
+All Rights Reserved — Free for Personal, Non-Commercial Use
+
+Author / Creator : M Gilank Putra Ramadhan
+GitHub           : https://github.com/gilank-dev
+Repository       : https://github.com/gilank-dev/F1-2020-PitWall
+Contact          : hi@lankdev.my.id
+
+--------------------------------------------------------------------
+TERMS OF USE
+--------------------------------------------------------------------
+
+This software ("F1 2020 Pit-Wall Desktop App & Live Browser HUD") is
+published FREE OF CHARGE for personal, non-commercial use.
+
+1. PERMITTED USE (FREE)
+   - You may download, install, and run this software free of charge
+     for personal sim-racing and educational purposes.
+   - You may configure your own third-party API keys (OpenAI-compatible
+     LLM / Whisper endpoints) locally on your machine.
+   - You may share links pointing directly to the official repository
+     or official GitHub Releases page.
+
+2. RESTRICTIONS (NO PLAGIARISM / NO RESALE)
+   Without prior written permission from the author, you may NOT:
+   - Remove, obscure, or alter any copyright notice, author credit,
+     or reference to M Gilank Putra Ramadhan (gilank-dev).
+   - Repackage, re-upload, or redistribute this software or its
+     compiled binaries as your own work or on third-party download
+     sites.
+   - Sell, rent, license, monetize, or bundle this software inside
+     any paid product or commercial service.
+   - Copy, fork, or publish modified versions claiming authorship
+     or omitting clear attribution to the original author.
+
+3. THIRD-PARTY API KEYS & DISCLAIMER
+   - No personal API keys are included in this repository or its
+     releases. Users are responsible for providing and securing their
+     own API keys and respecting the terms of their chosen providers.
+   - This project is an independent fan-made tool and is not
+     affiliated with, endorsed by, or sponsored by Formula 1, FIA,
+     Codemasters, or Electronic Arts.
+
+4. NO WARRANTY
+   This software is provided "AS IS", without warranty of any kind,
+   express or implied. In no event shall the author be liable for any
+   claim, damages, or other liability arising from the use of this
+   software.
