@@ -2,7 +2,7 @@
 
 **Created by [M Gilank Putra Ramadhan (`gilank-dev`)](https://github.com/gilank-dev)** | Free for Personal Use | Bring Your Own API Key (BYOK)
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-a3e635?style=flat-square)](https://github.com/gilank-dev/F1-2020-PitWall/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/release-v1.2.0-a3e635?style=flat-square)](https://github.com/gilank-dev/F1-2020-PitWall/releases/tag/v1.2.0)
 [![Author](https://img.shields.io/badge/author-gilank--dev-38bdf8?style=flat-square)](https://github.com/gilank-dev)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-111827?style=flat-square)](https://github.com/gilank-dev/F1-2020-PitWall/releases)
 [![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-e10600?style=flat-square)](./LICENSE)
@@ -31,7 +31,7 @@ Free to use for personal sim-racing. Proactive radio callouts run locally with z
 
 Get the portable Windows x64 build from the official release page:
 
-- [F1 2020 Pit-Wall v1.1.0 (Windows x64)](https://github.com/gilank-dev/F1-2020-PitWall/releases/tag/v1.1.0)
+- [F1 2020 Pit-Wall v1.2.0 (Windows x64)](https://github.com/gilank-dev/F1-2020-PitWall/releases/tag/v1.2.0)
 - Check file integrity using `SHA256SUMS.txt` attached to the release.
 
 Only download from `github.com/gilank-dev/F1-2020-PitWall`. Unauthorized re-uploads and mirrors are not allowed.
